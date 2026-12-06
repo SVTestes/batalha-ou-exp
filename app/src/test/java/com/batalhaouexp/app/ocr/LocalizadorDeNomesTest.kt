@@ -37,4 +37,18 @@ class LocalizadorDeNomesTest {
         assertNull(achar("CP 1234" to 40, "Poder" to 30, "Stardust" to 20))
         assertNull(achar())
     }
+
+    @Test fun bolsaComVariosNomes() {
+        val linhas = listOf(
+            LinhaLida("CP 1520", 30), LinhaLida("Gastly", 30, 10, 100, 120, 130),
+            LinhaLida("CP 980", 30), LinhaLida("Slaking", 30, 400, 100, 520, 130),
+            LinhaLida("Corviknigt", 30, 700, 100, 820, 130), // 1 letra faltando
+            LinhaLida("Fantasminha", 30, 10, 400, 140, 430), // apelido: fica de fora
+            LinhaLida("POKÉMON", 40),
+        )
+        val achados = LocalizadorDeNomes.encontrarTodos(linhas, lista)
+        assertEquals(listOf("Gastly", "Slaking", "Corviknight"), achados.map { it.pokemon.nome })
+        assertEquals(listOf("Batalha", "Exp", "Batalha"), achados.map { it.pokemon.status })
+        assertEquals(400, achados[1].linha.esq)
+    }
 }

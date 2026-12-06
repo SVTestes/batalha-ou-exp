@@ -15,7 +15,10 @@ object Ocr {
         cliente.process(InputImage.fromBitmap(imagem, 0))
             .addOnSuccessListener { texto ->
                 cont.resume(
-                    texto.textBlocks.flatMap { it.lines }.map { LinhaLida(it.text, it.boundingBox?.height() ?: 0) }
+                    texto.textBlocks.flatMap { it.lines }.map { l ->
+                        val b = l.boundingBox
+                        LinhaLida(l.text, b?.height() ?: 0, b?.left ?: 0, b?.top ?: 0, b?.right ?: 0, b?.bottom ?: 0)
+                    }
                 )
             }
             .addOnFailureListener { cont.resume(emptyList()) }

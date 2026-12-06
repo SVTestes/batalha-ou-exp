@@ -4,14 +4,27 @@ import com.batalhaouexp.app.data.Busca
 import com.batalhaouexp.app.data.PokemonView
 import kotlin.math.abs
 
-/** Uma linha de texto reconhecida na tela, com a altura da letra em pixels. */
-data class LinhaLida(val texto: String, val altura: Int)
+/** Uma linha de texto reconhecida na tela: altura da letra e posição (pixels da captura). */
+data class LinhaLida(
+    val texto: String,
+    val altura: Int,
+    val esq: Int = 0,
+    val topo: Int = 0,
+    val dir: Int = 0,
+    val base: Int = 0,
+)
 
 /** Nome a buscar. peloDoce = o nome na tela era um apelido e achamos pela linha do doce. */
 data class Achado(val nome: String, val peloDoce: Boolean)
 
+/** Um nome reconhecido numa tela com vários Pokémon (ex.: a bolsa), com onde ele está. */
+data class Marcado(val linha: LinhaLida, val pokemon: PokemonView)
+
 /** Encontra o nome do Pokémon nas linhas lidas da tela do Pokémon GO. */
 object LocalizadorDeNomes {
+    /** A partir de quantos nomes a tela é tratada como lista (bolsa) e não como um Pokémon só. */
+    const val MINIMO_PARA_LISTA = 3
+
     private val palavrasDoDoce = setOf("candy", "xl", "doce", "doces", "de", "dulce", "caramelo", "caramelos")
 
     fun encontrar(linhas: List<LinhaLida>, lista: List<PokemonView>): Achado? {
@@ -51,5 +64,29 @@ object LocalizadorDeNomes {
             if (melhor != null) return Achado(nomeBase(melhor.first)!!, false)
         }
         return null
+    }
+
+    /**
+     * Todos os nomes de Pokémon na tela (ex.: a bolsa, com vários Pokémon).
+     * Cada linha precisa ser um nome sozinho; aceita 1 letra errada (2 em nomes de 8+ letras).
+     * Apelidos não são reconhecidos (a bolsa não mostra o doce).
+     */
+    fun encontrarTodos(linhas: List<LinhaLida>, lista: List<PokemonView>): List<Marcado> {
+        val porBase = HashMap<String, PokemonView>()
+        lista.forEach { porBase.putIfAbsent(it.chaveBase, it) }
+        val porTamanho = porBase.keys.groupBy { it.length }
+        return linhas.mapNotNull { l ->
+            if (l.texto.any { it.isDigit() }) return@mapNotNull null // "CP 1234", "HP 50/50"
+            val k = Busca.normalizar(l.texto)
+            if (k.length < 3) return@mapNotNull null
+            porBase[k]?.let { return@mapNotNull Marcado(l, it) }
+            if (k.length < 5) return@mapNotNull null
+            val melhor = (k.length - 2..k.length + 2)
+                .flatMap { porTamanho[it] ?: emptyList() }
+                .map { it to Busca.levenshtein(k, it) }
+                .filter { (chave, d) -> d <= (if (chave.length >= 8) 2 else 1) }
+                .minByOrNull { it.second }
+            melhor?.let { Marcado(l, porBase.getValue(it.first)) }
+        }
     }
 }

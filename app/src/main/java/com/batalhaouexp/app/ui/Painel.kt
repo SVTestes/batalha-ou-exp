@@ -102,6 +102,7 @@ fun Cabecalho(
     onFechar: (() -> Unit)?,
     onCompactar: (() -> Unit)? = null,
     onLerTela: (() -> Unit)? = null,
+    cameraAtiva: Boolean = false,
     conteudo: @Composable () -> Unit = {},
 ) {
     val c = LocalCores.current
@@ -124,15 +125,7 @@ fun Cabecalho(
             Text(titulo, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.weight(1f))
             if (direita != null) Text(direita, color = Color.White.copy(alpha = 0.85f), fontSize = 13.sp)
             if (onLerTela != null) {
-                Box(
-                    Modifier
-                        .padding(start = 8.dp)
-                        .size(32.dp)
-                        .clip(CircleShape)
-                        .border(1.dp, Color.White.copy(alpha = 0.7f), CircleShape)
-                        .clickable(onClick = onLerTela),
-                    contentAlignment = Alignment.Center,
-                ) { Text("📷", fontSize = 15.sp) }
+                BotaoCamera(cameraAtiva, 32.dp, 15, onLerTela, Modifier.padding(start = 8.dp))
             }
             if (onCompactar != null) {
                 Text(
@@ -179,7 +172,7 @@ private fun TelaBusca(
     val resultados = remember(texto, lista) { Busca.buscar(texto, lista) }
     val sel = estado.selecionado.coerceIn(0, (resultados.size - 1).coerceAtLeast(0))
 
-    Cabecalho("Batalha ou Exp", if (onFechar == null) "${lista.size} Pokémon" else null, onFechar, onCompactar, onLerTela) {
+    Cabecalho("Batalha ou Exp", if (onFechar == null) "${lista.size} Pokémon" else null, onFechar, onCompactar, onLerTela, estado.escanearAuto) {
         Spacer(Modifier.size(8.dp))
         CampoBusca(estado)
     }
@@ -549,14 +542,7 @@ private fun PainelCompacto(estado: PainelEstado, onExpandir: () -> Unit, onLerTe
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             CampoBusca(estado, Modifier.weight(1f), compacto = true)
-            Box(
-                Modifier
-                    .padding(start = 6.dp)
-                    .size(36.dp)
-                    .clip(CircleShape)
-                    .clickable(onClick = onLerTela),
-                contentAlignment = Alignment.Center,
-            ) { Text("📷", fontSize = 18.sp) }
+            BotaoCamera(estado.escanearAuto, 36.dp, 18, onLerTela, Modifier.padding(start = 6.dp))
             Box(
                 Modifier
                     .padding(start = 6.dp)
@@ -630,4 +616,18 @@ private fun PainelCompacto(estado: PainelEstado, onExpandir: () -> Unit, onLerTe
 @Composable
 private fun Aviso(texto: String, cor: Color) {
     Text(texto, color = cor, fontSize = 13.sp, modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 2.dp))
+}
+
+/** Botão 📷: liga/desliga o modo câmera. Ligado fica amarelo (tocar na bolinha já lê a tela). */
+@Composable
+private fun BotaoCamera(ativa: Boolean, tamanho: Dp, fonte: Int, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Box(
+        modifier
+            .size(tamanho)
+            .clip(CircleShape)
+            .background(if (ativa) Color(0xFFFFD54F) else Color.Transparent)
+            .border(if (ativa) 2.dp else 1.dp, Color.White.copy(alpha = if (ativa) 1f else 0.7f), CircleShape)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { Text("📷", fontSize = fonte.sp) }
 }

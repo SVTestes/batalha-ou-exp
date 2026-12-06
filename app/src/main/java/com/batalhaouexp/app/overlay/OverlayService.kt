@@ -76,13 +76,19 @@ class OverlayService : LifecycleService(), SavedStateRegistryOwner {
     private var captura: CapturaDeTela? = null
     private var podeCapturar = false
     private var lendo = false
+    // Etiquetas da leitura da bolsa (vários Pokémon na tela)
+    private var marcacoes: View? = null
+    private var observador: View? = null
+    private val limparMarcacoesDepois = Runnable { limparMarcacoes() }
 
     override fun onCreate() {
         controladorEstado.performAttach()
         controladorEstado.performRestore(null)
         super.onCreate()
         wm = getSystemService(WINDOW_SERVICE) as WindowManager
-        estado.compacto = getSharedPreferences("painel", Context.MODE_PRIVATE).getBoolean("compacto", false)
+        val prefsPainel = getSharedPreferences("painel", Context.MODE_PRIVATE)
+        estado.compacto = prefsPainel.getBoolean("compacto", false)
+        estado.escanearAuto = prefsPainel.getBoolean("escanear", false)
         criarCanal()
         lifecycleScope.launch { app.atualizador.abriuTelaDoSistema.collect { fecharPainel() } }
     }
@@ -102,7 +108,7 @@ class OverlayService : LifecycleService(), SavedStateRegistryOwner {
         }
         mostrarBolinha()
         when (intent?.action) {
-            ACAO_ALTERNAR -> alternarPainel()
+            ACAO_ALTERNAR -> tocouNaBolinha()
             ACAO_PROJECAO -> receberPermissaoDeCaptura(intent.getIntExtra(EXTRA_CODIGO, 0), dadosCaptura)
         }
         return START_STICKY
@@ -131,6 +137,7 @@ class OverlayService : LifecycleService(), SavedStateRegistryOwner {
         }
         lendo = true
         fecharPainel()
+        limparMarcacoes()
         bolinha?.visibility = View.INVISIBLE
         lifecycleScope.launch {
             try {
@@ -140,8 +147,17 @@ class OverlayService : LifecycleService(), SavedStateRegistryOwner {
                     estado.abrirCom("")
                     estado.aviso = "Não consegui capturar a tela. Tente de novo ou digite o nome."
                 } else {
-                    val achado = LocalizadorDeNomes.encontrar(Ocr.linhas(foto), app.repo.lista.value)
+                    val linhas = Ocr.linhas(foto)
+                    val escala = tamanhoTela().first.toFloat() / foto.width
                     foto.recycle()
+                    val lista = app.repo.lista.value
+                    // Vários nomes na tela (ex.: a bolsa): etiqueta em cima de cada um.
+                    val todos = LocalizadorDeNomes.encontrarTodos(linhas, lista)
+                    if (todos.size >= LocalizadorDeNomes.MINIMO_PARA_LISTA) {
+                        mostrarMarcacoes(todos, escala)
+                        return@launch
+                    }
+                    val achado = LocalizadorDeNomes.encontrar(linhas, lista)
                     if (achado == null) {
                         estado.abrirCom("")
                         estado.aviso = "Não achei o nome na tela. Digite para buscar."
@@ -161,8 +177,74 @@ class OverlayService : LifecycleService(), SavedStateRegistryOwner {
         }
     }
 
+    /** Botão 📷: liga/desliga o modo câmera. Ligado = tocar na bolinha já lê a tela. */
+    private fun alternarCamera() {
+        definirCamera(!estado.escanearAuto)
+        if (estado.escanearAuto) lerTela() else estado.pedidoDeFoco++
+    }
+
+    private fun definirCamera(ligado: Boolean) {
+        estado.escanearAuto = ligado
+        bolinha?.modoCamera = ligado
+        getSharedPreferences("painel", Context.MODE_PRIVATE).edit().putBoolean("escanear", ligado).apply()
+    }
+
+    /** Desenha BATALHA/EXP acima de cada nome lido. Some no próximo toque na tela. */
+    private fun mostrarMarcacoes(todos: List<com.batalhaouexp.app.ocr.Marcado>, escala: Float) {
+        limparMarcacoes()
+        val etiquetas = todos.map { m ->
+            val st = m.pokemon.status
+            val (txt, fundo, cor) = when (st) {
+                "Batalha" -> Triple("BATALHA", 0xFF18A058.toInt(), android.graphics.Color.WHITE)
+                "Exp" -> Triple("EXP", 0xFFE8A317.toInt(), 0xFF2A1D00.toInt())
+                else -> Triple("—", 0xFF8A8580.toInt(), android.graphics.Color.WHITE)
+            }
+            Etiqueta(txt, fundo, cor, (m.linha.esq + m.linha.dir) / 2f * escala, m.linha.topo * escala)
+        }
+        val nb = todos.count { it.pokemon.status == "Batalha" }
+        val aviso = "$nb de ${todos.size} pra batalha · toque na tela para limpar"
+        val p = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            PixelFormat.TRANSLUCENT,
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            // Android 12+: janela de outro app só deixa o toque passar para o jogo se for até 80% opaca.
+            alpha = 0.8f
+            if (Build.VERSION.SDK_INT >= 28) {
+                layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
+        }
+        val v = MarcacoesView(this, etiquetas, aviso)
+        val o = ObservadorDeToque(this) { limparMarcacoes() }
+        val po = WindowManager.LayoutParams(
+            1, 1,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH,
+            PixelFormat.TRANSLUCENT,
+        ).apply { gravity = Gravity.TOP or Gravity.START }
+        runCatching { wm.addView(v, p); marcacoes = v }
+        runCatching { wm.addView(o, po); observador = o }
+        // A bolinha fica por cima das etiquetas.
+        bolinha?.let { b -> runCatching { wm.removeViewImmediate(b); wm.addView(b, pBolinha) } }
+        bolinha?.postDelayed(limparMarcacoesDepois, 60_000)
+    }
+
+    private fun limparMarcacoes() {
+        bolinha?.removeCallbacks(limparMarcacoesDepois)
+        marcacoes?.let { runCatching { wm.removeViewImmediate(it) } }
+        observador?.let { runCatching { wm.removeViewImmediate(it) } }
+        marcacoes = null
+        observador = null
+    }
+
     private fun receberPermissaoDeCaptura(codigo: Int, dados: Intent?) {
         if (dados == null) {
+            definirCamera(false)
             estado.abrirCom("")
             estado.aviso = "Sem permissão para ler a tela. Digite o nome para buscar."
             abrirPainel()
@@ -197,6 +279,7 @@ class OverlayService : LifecycleService(), SavedStateRegistryOwner {
         animacao?.cancel()
         captura?.parar()
         captura = null
+        limparMarcacoes()
         fecharPainel()
         esconderLixeira()
         bolinha?.let { runCatching { wm.removeViewImmediate(it) } }
@@ -261,6 +344,7 @@ class OverlayService : LifecycleService(), SavedStateRegistryOwner {
             y = prefs.getInt("y", h / 3).coerceIn(0, max(0, h - tam))
         }
         val v = BolinhaView(this)
+        v.modoCamera = estado.escanearAuto
         v.setOnTouchListener(ArrastarBolinha())
         try {
             wm.addView(v, pBolinha)
@@ -362,6 +446,7 @@ class OverlayService : LifecycleService(), SavedStateRegistryOwner {
                         v.removeCallbacks(aoSegurar)
                         v.isPressed = false
                         if (painel != null) fecharPainel()
+                        limparMarcacoes()
                         mostrarLixeira()
                     }
                     if (arrastando) {
@@ -377,7 +462,7 @@ class OverlayService : LifecycleService(), SavedStateRegistryOwner {
                     if (segurou) {
                         // já leu a tela ao segurar
                     } else if (!arrastando) {
-                        if (System.currentTimeMillis() - fechouPorToqueFora > 400) alternarPainel()
+                        if (System.currentTimeMillis() - fechouPorToqueFora > 400) tocouNaBolinha()
                     } else {
                         val fechar = pertoDaLixeira()
                         esconderLixeira()
@@ -399,8 +484,20 @@ class OverlayService : LifecycleService(), SavedStateRegistryOwner {
 
     // ---------- Painel ----------
 
-    private fun alternarPainel() {
-        if (painel != null) fecharPainel() else abrirPainel()
+    /**
+     * Toque na bolinha: fecha o painel se estiver aberto. Senão, com o modo câmera ligado
+     * lê a tela; desligado, abre a busca vazia (pronta para digitar outro nome).
+     */
+    private fun tocouNaBolinha() {
+        when {
+            painel != null -> fecharPainel()
+            estado.escanearAuto -> lerTela()
+            else -> {
+                limparMarcacoes()
+                estado.limpar()
+                abrirPainel()
+            }
+        }
     }
 
     private fun abrirPainel(focar: Boolean = true) {
@@ -421,7 +518,7 @@ class OverlayService : LifecycleService(), SavedStateRegistryOwner {
             setContent {
                 // Sem barra de copiar/colar flutuante: ela não funciona bem fora de uma Activity.
                 CompositionLocalProvider(LocalTextToolbar provides SemBarraDeTexto) {
-                    Tema { PainelFlutuante(estado, alturaMax, ::fecharPainel, ::mudarModo, ::lerTela) }
+                    Tema { PainelFlutuante(estado, alturaMax, ::fecharPainel, ::mudarModo, ::alternarCamera) }
                 }
             }
         }

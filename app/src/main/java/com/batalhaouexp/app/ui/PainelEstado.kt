@@ -19,6 +19,8 @@ class PainelEstado {
     var pedidoDeFoco by mutableIntStateOf(0)
     /** Modo compacto da janela flutuante (só a barra de busca). Lembrado entre aberturas. */
     var compacto by mutableStateOf(false)
+    /** Modo câmera: tocar na bolinha já lê a tela. Lembrado entre aberturas. */
+    var escanearAuto by mutableStateOf(false)
     /** Mensagem curta mostrada no painel (ex.: resultado da leitura da tela). */
     var aviso by mutableStateOf<String?>(null)
 
@@ -27,6 +29,12 @@ class PainelEstado {
         consulta = TextFieldValue(nome, TextRange(nome.length))
         selecionado = 0
         tela = Tela.BUSCA
+    }
+
+    /** Busca vazia, pronta para digitar outro nome. */
+    fun limpar() {
+        abrirCom("")
+        aviso = null
     }
 
     /** Volta para a busca. Retorna false se já estava na busca. */
