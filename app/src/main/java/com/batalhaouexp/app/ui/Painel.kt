@@ -79,12 +79,13 @@ fun Painel(
     onFechar: (() -> Unit)?,
     modifier: Modifier = Modifier,
     onCompactar: (() -> Unit)? = null,
+    onLerTela: (() -> Unit)? = null,
     extraTopo: @Composable () -> Unit = {},
 ) {
     val c = LocalCores.current
     Column(modifier.background(c.fundo)) {
         when (estado.tela) {
-            Tela.BUSCA -> TelaBusca(estado, onFechar, onCompactar, extraTopo)
+            Tela.BUSCA -> TelaBusca(estado, onFechar, onCompactar, onLerTela, extraTopo)
             Tela.EDITAR -> TelaEditar(estado)
             Tela.ADICIONAR -> TelaAdicionar(estado)
             Tela.ALTERACOES -> TelaAlteracoes(estado)
@@ -98,6 +99,7 @@ fun Cabecalho(
     direita: String?,
     onFechar: (() -> Unit)?,
     onCompactar: (() -> Unit)? = null,
+    onLerTela: (() -> Unit)? = null,
     conteudo: @Composable () -> Unit = {},
 ) {
     val c = LocalCores.current
@@ -119,6 +121,17 @@ fun Cabecalho(
             Spacer(Modifier.width(10.dp))
             Text(titulo, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.weight(1f))
             if (direita != null) Text(direita, color = Color.White.copy(alpha = 0.85f), fontSize = 13.sp)
+            if (onLerTela != null) {
+                Box(
+                    Modifier
+                        .padding(start = 8.dp)
+                        .size(32.dp)
+                        .clip(CircleShape)
+                        .border(1.dp, Color.White.copy(alpha = 0.7f), CircleShape)
+                        .clickable(onClick = onLerTela),
+                    contentAlignment = Alignment.Center,
+                ) { Text("📷", fontSize = 15.sp) }
+            }
             if (onCompactar != null) {
                 Text(
                     "▭ Compacto", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
@@ -150,6 +163,7 @@ private fun TelaBusca(
     estado: PainelEstado,
     onFechar: (() -> Unit)?,
     onCompactar: (() -> Unit)?,
+    onLerTela: (() -> Unit)?,
     extraTopo: @Composable () -> Unit,
 ) {
     val ctx = LocalContext.current
@@ -163,7 +177,7 @@ private fun TelaBusca(
     val resultados = remember(texto, lista) { Busca.buscar(texto, lista) }
     val sel = estado.selecionado.coerceIn(0, (resultados.size - 1).coerceAtLeast(0))
 
-    Cabecalho("Batalha ou Exp", "${lista.size} Pokémon", onFechar, onCompactar) {
+    Cabecalho("Batalha ou Exp", if (onFechar == null) "${lista.size} Pokémon" else null, onFechar, onCompactar, onLerTela) {
         Spacer(Modifier.size(8.dp))
         CampoBusca(estado)
     }
@@ -174,6 +188,7 @@ private fun TelaBusca(
     ) {
         item { FaixaAtualizacao(atualizacao) { app.escopo.launch { app.atualizador.baixarEInstalar() } } }
         item { extraTopo() }
+        estado.aviso?.let { aviso -> item { Aviso(aviso, LocalCores.current.mudo) } }
         when {
             texto.isBlank() -> item { Vazio("Digite parte do nome. Evoluções herdam a cor da família.") }
             resultados.isEmpty() -> item { Vazio("Nada encontrado para “${texto.trim()}”.") }
@@ -239,7 +254,7 @@ private fun CampoBusca(estado: PainelEstado, modifier: Modifier = Modifier, comp
     ) {
         BasicTextField(
             value = estado.consulta,
-            onValueChange = { estado.consulta = it; estado.selecionado = 0 },
+            onValueChange = { estado.consulta = it; estado.selecionado = 0; estado.aviso = null },
             singleLine = true,
             textStyle = TextStyle(color = c.visorTexto, fontSize = tamanhoFonte, fontWeight = FontWeight.SemiBold),
             cursorBrush = SolidColor(c.visorTexto),
@@ -467,9 +482,10 @@ fun PainelFlutuante(
     alturaMaxima: Dp,
     onFechar: () -> Unit,
     onMudarModo: (compacto: Boolean) -> Unit,
+    onLerTela: () -> Unit,
 ) {
     if (estado.compacto && estado.tela == Tela.BUSCA) {
-        PainelCompacto(estado, onExpandir = { onMudarModo(false) })
+        PainelCompacto(estado, onExpandir = { onMudarModo(false) }, onLerTela = onLerTela)
         return
     }
     val semEfeito = remember { MutableInteractionSource() }
@@ -484,6 +500,7 @@ fun PainelFlutuante(
             Painel(
                 estado, onFechar,
                 onCompactar = { onMudarModo(true) },
+                onLerTela = onLerTela,
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(max = alturaMaxima)
@@ -497,7 +514,7 @@ fun PainelFlutuante(
 
 /** Modo compacto: barra de busca + veredito pequeno + outras opções em uma linha. */
 @Composable
-private fun PainelCompacto(estado: PainelEstado, onExpandir: () -> Unit) {
+private fun PainelCompacto(estado: PainelEstado, onExpandir: () -> Unit, onLerTela: () -> Unit) {
     val app = LocalContext.current.app
     val c = LocalCores.current
     val lista by app.repo.lista.collectAsState()
@@ -521,10 +538,19 @@ private fun PainelCompacto(estado: PainelEstado, onExpandir: () -> Unit) {
                     .padding(start = 6.dp)
                     .size(36.dp)
                     .clip(CircleShape)
+                    .clickable(onClick = onLerTela),
+                contentAlignment = Alignment.Center,
+            ) { Text("📷", fontSize = 18.sp) }
+            Box(
+                Modifier
+                    .padding(start = 6.dp)
+                    .size(36.dp)
+                    .clip(CircleShape)
                     .clickable(onClick = onExpandir),
                 contentAlignment = Alignment.Center,
             ) { Text("⤢", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold) }
         }
+        estado.aviso?.let { Aviso(it, Color.White) }
         when {
             texto.isBlank() -> Unit
             resultados.isEmpty() -> Text(
@@ -575,4 +601,9 @@ private fun PainelCompacto(estado: PainelEstado, onExpandir: () -> Unit) {
             }
         }
     }
+}
+
+@Composable
+private fun Aviso(texto: String, cor: Color) {
+    Text(texto, color = cor, fontSize = 13.sp, modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 2.dp))
 }

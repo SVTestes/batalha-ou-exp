@@ -8,6 +8,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.media.projection.MediaProjectionManager
 import android.graphics.PixelFormat
 import android.os.Build
 import android.provider.Settings
@@ -29,6 +30,7 @@ import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.unit.dp
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
+import androidx.core.content.IntentCompat
 import androidx.lifecycle.LifecycleService
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.setViewTreeLifecycleOwner
@@ -38,6 +40,10 @@ import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.batalhaouexp.app.R
 import com.batalhaouexp.app.app
+import com.batalhaouexp.app.ocr.CapturaActivity
+import com.batalhaouexp.app.ocr.CapturaDeTela
+import com.batalhaouexp.app.ocr.LocalizadorDeNomes
+import com.batalhaouexp.app.ocr.Ocr
 import com.batalhaouexp.app.ui.PainelEstado
 import com.batalhaouexp.app.ui.PainelFlutuante
 import com.batalhaouexp.app.ui.Tema
@@ -66,6 +72,11 @@ class OverlayService : LifecycleService(), SavedStateRegistryOwner {
     /** Hora em que o painel fechou por toque fora (evita reabrir no mesmo toque na bolinha). */
     private var fechouPorToqueFora = 0L
 
+    // Fase 2: ler a tela
+    private var captura: CapturaDeTela? = null
+    private var podeCapturar = false
+    private var lendo = false
+
     override fun onCreate() {
         controladorEstado.performAttach()
         controladorEstado.performRestore(null)
@@ -78,22 +89,114 @@ class OverlayService : LifecycleService(), SavedStateRegistryOwner {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         super.onStartCommand(intent, flags, startId)
+        val dadosCaptura = if (intent?.action == ACAO_PROJECAO) {
+            IntentCompat.getParcelableExtra(intent, EXTRA_DADOS, Intent::class.java)
+        } else null
+        if (dadosCaptura != null) podeCapturar = true
         // Sempre chamar startForeground primeiro (exigência do Android).
-        ServiceCompat.startForeground(
-            this, NOTIFICACAO_ID, notificacao(),
-            if (Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0,
-        )
+        // Com a permissão de captura, o serviço precisa também do tipo "mediaProjection".
+        iniciarPrimeiroPlano()
         if (!Settings.canDrawOverlays(this) || intent?.action == ACAO_PARAR) {
             stopSelf()
             return START_NOT_STICKY
         }
         mostrarBolinha()
-        if (intent?.action == ACAO_ALTERNAR) alternarPainel()
+        when (intent?.action) {
+            ACAO_ALTERNAR -> alternarPainel()
+            ACAO_PROJECAO -> receberPermissaoDeCaptura(intent.getIntExtra(EXTRA_CODIGO, 0), dadosCaptura)
+        }
         return START_STICKY
+    }
+
+    private fun iniciarPrimeiroPlano() {
+        var tipo = 0
+        if (Build.VERSION.SDK_INT >= 34) tipo = tipo or ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+        if (podeCapturar && Build.VERSION.SDK_INT >= 29) tipo = tipo or ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
+        ServiceCompat.startForeground(this, NOTIFICACAO_ID, notificacao(), tipo)
+    }
+
+    // ---------- Fase 2: ler a tela ----------
+
+    /** Botão 📷 ou segurar a bolinha. */
+    private fun lerTela() {
+        if (lendo) return
+        val c = captura
+        if (c == null || !c.ativa) {
+            // Pede a permissão do Android; depois volta em ACAO_PROJECAO e lê a tela.
+            fecharPainel()
+            runCatching {
+                startActivity(Intent(this, CapturaActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }
+            return
+        }
+        lendo = true
+        fecharPainel()
+        bolinha?.visibility = View.INVISIBLE
+        lifecycleScope.launch {
+            try {
+                val foto = c.capturar()
+                bolinha?.visibility = View.VISIBLE
+                if (foto == null) {
+                    estado.abrirCom("")
+                    estado.aviso = "Não consegui capturar a tela. Tente de novo ou digite o nome."
+                } else {
+                    val achado = LocalizadorDeNomes.encontrar(Ocr.linhas(foto), app.repo.lista.value)
+                    foto.recycle()
+                    if (achado == null) {
+                        estado.abrirCom("")
+                        estado.aviso = "Não achei o nome na tela. Digite para buscar."
+                    } else {
+                        estado.abrirCom(achado.nome)
+                        estado.aviso = if (achado.peloDoce) "Pelo doce: família de ${achado.nome} (o nome na tela parece apelido)." else null
+                    }
+                    // Achou: mostra o resultado sem abrir o teclado.
+                    abrirPainel(focar = achado == null)
+                    return@launch
+                }
+                abrirPainel()
+            } finally {
+                bolinha?.visibility = View.VISIBLE
+                lendo = false
+            }
+        }
+    }
+
+    private fun receberPermissaoDeCaptura(codigo: Int, dados: Intent?) {
+        if (dados == null) {
+            estado.abrirCom("")
+            estado.aviso = "Sem permissão para ler a tela. Digite o nome para buscar."
+            abrirPainel()
+            return
+        }
+        captura?.parar()
+        captura = try {
+            val mpm = getSystemService(MediaProjectionManager::class.java)
+            val projecao = mpm.getMediaProjection(codigo, dados)
+            projecao?.let {
+                CapturaDeTela(this, it) {
+                    lifecycleScope.launch {
+                        captura = null
+                        podeCapturar = false
+                        runCatching { iniciarPrimeiroPlano() }
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            null
+        }
+        if (captura?.ativa == true) {
+            lerTela()
+        } else {
+            estado.abrirCom("")
+            estado.aviso = "Não consegui ligar a leitura da tela. Digite o nome para buscar."
+            abrirPainel()
+        }
     }
 
     override fun onDestroy() {
         animacao?.cancel()
+        captura?.parar()
+        captura = null
         fecharPainel()
         esconderLixeira()
         bolinha?.let { runCatching { wm.removeViewImmediate(it) } }
@@ -229,7 +332,15 @@ class OverlayService : LifecycleService(), SavedStateRegistryOwner {
         private var rx = 0f
         private var ry = 0f
         private var arrastando = false
+        private var segurou = false
         private val folga = ViewConfiguration.get(this@OverlayService).scaledTouchSlop
+        private val tempoSegurar = ViewConfiguration.getLongPressTimeout().toLong()
+        private val aoSegurar = Runnable {
+            segurou = true
+            bolinha?.isPressed = false
+            bolinha?.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+            lerTela()
+        }
 
         @SuppressLint("ClickableViewAccessibility")
         override fun onTouch(v: View, e: MotionEvent): Boolean {
@@ -239,13 +350,16 @@ class OverlayService : LifecycleService(), SavedStateRegistryOwner {
                     x0 = pBolinha.x; y0 = pBolinha.y
                     rx = e.rawX; ry = e.rawY
                     arrastando = false
+                    segurou = false
                     v.isPressed = true
+                    v.postDelayed(aoSegurar, tempoSegurar)
                 }
                 MotionEvent.ACTION_MOVE -> {
                     val dx = e.rawX - rx
                     val dy = e.rawY - ry
                     if (!arrastando && hypot(dx, dy) > folga) {
                         arrastando = true
+                        v.removeCallbacks(aoSegurar)
                         v.isPressed = false
                         if (painel != null) fecharPainel()
                         mostrarLixeira()
@@ -259,7 +373,10 @@ class OverlayService : LifecycleService(), SavedStateRegistryOwner {
                 }
                 MotionEvent.ACTION_UP -> {
                     v.isPressed = false
-                    if (!arrastando) {
+                    v.removeCallbacks(aoSegurar)
+                    if (segurou) {
+                        // já leu a tela ao segurar
+                    } else if (!arrastando) {
                         if (System.currentTimeMillis() - fechouPorToqueFora > 400) alternarPainel()
                     } else {
                         val fechar = pertoDaLixeira()
@@ -269,6 +386,7 @@ class OverlayService : LifecycleService(), SavedStateRegistryOwner {
                 }
                 MotionEvent.ACTION_CANCEL -> {
                     v.isPressed = false
+                    v.removeCallbacks(aoSegurar)
                     if (arrastando) {
                         esconderLixeira()
                         grudarNaBorda()
@@ -285,7 +403,7 @@ class OverlayService : LifecycleService(), SavedStateRegistryOwner {
         if (painel != null) fecharPainel() else abrirPainel()
     }
 
-    private fun abrirPainel() {
+    private fun abrirPainel(focar: Boolean = true) {
         if (painel != null) return
         val raiz = RaizPainel(
             this,
@@ -303,7 +421,7 @@ class OverlayService : LifecycleService(), SavedStateRegistryOwner {
             setContent {
                 // Sem barra de copiar/colar flutuante: ela não funciona bem fora de uma Activity.
                 CompositionLocalProvider(LocalTextToolbar provides SemBarraDeTexto) {
-                    Tema { PainelFlutuante(estado, alturaMax, ::fecharPainel, ::mudarModo) }
+                    Tema { PainelFlutuante(estado, alturaMax, ::fecharPainel, ::mudarModo, ::lerTela) }
                 }
             }
         }
@@ -315,7 +433,7 @@ class OverlayService : LifecycleService(), SavedStateRegistryOwner {
         } catch (e: Exception) {
             return
         }
-        estado.pedidoDeFoco++
+        if (focar) estado.pedidoDeFoco++
         lifecycleScope.launch { app.repo.sincronizar() }
         lifecycleScope.launch { app.atualizador.verificar(forcar = false) }
     }
@@ -367,6 +485,9 @@ class OverlayService : LifecycleService(), SavedStateRegistryOwner {
     companion object {
         const val ACAO_ALTERNAR = "alternar"
         const val ACAO_PARAR = "parar"
+        const val ACAO_PROJECAO = "projecao"
+        const val EXTRA_CODIGO = "codigo"
+        const val EXTRA_DADOS = "dados"
         private const val CANAL = "bolinha"
         private const val NOTIFICACAO_ID = 1
     }

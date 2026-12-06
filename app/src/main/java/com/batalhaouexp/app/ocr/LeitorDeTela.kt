@@ -2,33 +2,49 @@ package com.batalhaouexp.app.ocr
 
 import com.batalhaouexp.app.data.Busca
 import com.batalhaouexp.app.data.PokemonView
+import kotlin.math.abs
 
-/*
- * FASE 2 (ainda não implementada): botão "ler tela" na bolinha.
- *
- * Plano:
- * 1. Uma implementação de [FonteDeTextoDaTela] captura um quadro com MediaProjection
- *    (o Android pede consentimento a cada sessão) e roda OCR no aparelho com
- *    ML Kit Text Recognition (versão empacotada, offline).
- * 2. [LocalizadorDeNomes] procura nomes de Pokémon no texto.
- * 3. O serviço chama PainelEstado.abrirCom(nome) para mostrar o resultado.
- * Pokémon com apelido mostram o apelido: nesse caso, cair na busca manual.
- */
+/** Uma linha de texto reconhecida na tela, com a altura da letra em pixels. */
+data class LinhaLida(val texto: String, val altura: Int)
 
-/** Fonte do texto que está na tela. Implementar na fase 2. */
-interface FonteDeTextoDaTela {
-    /** Retorna o texto reconhecido na tela, ou null se o usuário negar / falhar. */
-    suspend fun lerTexto(): String?
-}
+/** Nome a buscar. peloDoce = o nome na tela era um apelido e achamos pela linha do doce. */
+data class Achado(val nome: String, val peloDoce: Boolean)
 
-/** Encontra o nome de Pokémon mais provável dentro de um texto reconhecido. */
+/** Encontra o nome do Pokémon nas linhas lidas da tela do Pokémon GO. */
 object LocalizadorDeNomes {
-    fun encontrar(texto: String, lista: List<PokemonView>): PokemonView? {
-        val porChave = lista.groupBy { it.chaveBase }
-        val palavras = texto.split(Regex("\\s+")).map(Busca::normalizar).filter { it.length >= 3 }
-        // Tenta pares de palavras primeiro (ex.: "Mr. Mime"), depois palavras soltas.
-        val candidatos = palavras.zipWithNext { a, b -> a + b } + palavras
-        for (c in candidatos) porChave[c]?.firstOrNull()?.let { return it }
+    private val palavrasDoDoce = setOf("candy", "xl", "doce", "doces", "de", "dulce", "caramelo", "caramelos")
+
+    fun encontrar(linhas: List<LinhaLida>, lista: List<PokemonView>): Achado? {
+        val porBase = HashMap<String, PokemonView>()
+        lista.forEach { porBase.putIfAbsent(it.chaveBase, it) }
+        fun nomeBase(chave: String): String? = porBase[chave]?.nome?.substringBefore(" (")
+
+        // O nome do Pokémon é o texto grande: procurar das letras maiores para as menores.
+        val ordenadas = linhas.filter { it.texto.isNotBlank() }.sortedByDescending { it.altura }
+
+        // 1. Uma linha que é exatamente um nome (ex.: "Gastly", "Mr. Mime", "Nidoran♀").
+        for (l in ordenadas) {
+            val k = Busca.normalizar(l.texto)
+            if (k.length >= 3) nomeBase(k)?.let { return Achado(it, false) }
+        }
+
+        // 2. Apelido: usar a linha do doce ("GASTLY CANDY", "Doce de Gastly").
+        for (l in ordenadas) {
+            val palavras = l.texto.split(Regex("\\s+")).map(Busca::normalizar).filter { it.isNotEmpty() }
+            if (palavras.any { it == "candy" || it == "doce" || it == "doces" || it == "caramelo" || it == "caramelos" }) {
+                val resto = palavras.filter { it !in palavrasDoDoce }.joinToString("")
+                if (resto.length >= 3) nomeBase(resto)?.let { return Achado(it, true) }
+            }
+        }
+
+        // 3. Erro pequeno de leitura (1 letra), só nas linhas de letra grande.
+        val maior = ordenadas.firstOrNull()?.altura ?: return null
+        for (l in ordenadas.filter { it.altura >= maior * 0.6 }) {
+            val k = Busca.normalizar(l.texto)
+            if (k.length < 5) continue
+            val chave = porBase.keys.firstOrNull { abs(it.length - k.length) <= 1 && Busca.levenshtein(k, it) <= 1 }
+            if (chave != null) return Achado(nomeBase(chave)!!, false)
+        }
         return null
     }
 }

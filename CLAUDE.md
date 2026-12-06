@@ -45,6 +45,6 @@ Dois caminhos, ambos obrigatórios:
 - Nome do app: "Batalha ou Exp". Ícone: Pokébola estilizada própria (não usar arte oficial).
 - O ambiente do Claude Code pode não ter Android SDK: quem compila é o GitHub Actions. Depois de cada push, acompanhar o workflow (`gh run watch`) e corrigir até ficar verde.
 
-## Fase 2 (opcional, depois): ler a tela
+## Fase 2: ler a tela (implementada)
 
-Botão na bolinha "ler tela": captura um quadro com MediaProjection (o Android pede consentimento a cada sessão), roda OCR no aparelho com ML Kit Text Recognition (versão empacotada, gratuita e offline), procura nomes de Pokémon no texto e abre o resultado. Limitação: Pokémon com apelido mostram o apelido, não a espécie; nesse caso cair na busca manual. Deixar a arquitetura pronta para isso, mas só implementar quando o Samuel pedir.
+Botão na bolinha "ler tela": captura um quadro com MediaProjection (o Android pede consentimento a cada sessão), roda OCR no aparelho com ML Kit Text Recognition (versão empacotada, gratuita e offline), procura nomes de Pokémon no texto e abre o resultado. Limitação: Pokémon com apelido mostram o apelido, não a espécie; nesse caso cair na busca manual. Implementado: botão 📷 no painel (normal e compacto) e segurar a bolinha. A permissão de captura vale enquanto a bolinha estiver ligada (serviço com tipo `specialUse|mediaProjection`). Ordem de busca do nome (`ocr/LeitorDeTela.kt`): linha de letra maior que é exatamente um nome → linha do doce ("GASTLY CANDY", "Doce de Gastly") quando há apelido → 1 letra de diferença nas linhas grandes. Não achou: abre a busca manual com aviso.
