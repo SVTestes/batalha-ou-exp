@@ -19,6 +19,8 @@ class PainelEstado {
     var pedidoDeFoco by mutableIntStateOf(0)
     /** Modo compacto da janela flutuante (só a barra de busca). Lembrado entre aberturas. */
     var compacto by mutableStateOf(false)
+    /** Mensagem curta mostrada no painel (ex.: resultado da leitura da tela). */
+    var aviso by mutableStateOf<String?>(null)
 
     /** Usado também pela fase 2 (ler tela) para abrir direto num resultado. */
     fun abrirCom(nome: String) {
