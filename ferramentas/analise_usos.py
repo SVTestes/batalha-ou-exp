@@ -178,48 +178,141 @@ U = {
  "Abomasnow (Mega)": ("R?", "", "Mega Gelo para reides"),
 }
 
+# Revisão de dezembro/2026 (pesquisa individual dos incertos). Só vale para R (reides) e X (Max):
+# G/U/M agora vêm do ranking do PvPoke (ver ferramentas/pvpoke.py).
+RX = {
+    "Blastoise": "", "Pidgeot (Mega)": "", "Alakazam (Mega)": "R", "Golem": "", "Rampardos": "",
+    "Blissey": "RX", "Zapdos": "R", "Moltres": "R", "Houndoom (Mega)": "R", "Abomasnow (Mega)": "R",
+    "Darmanitan (Galarian)": "R", "Chandelure": "R", "Corviknight": "X", "Zamazenta (Hero)": "",
+    "Zamazenta (Crowned)": "X", "Zacian (Crowned)": "RX",
+    # Megas novas (lançadas em 2026)
+    "Raichu (Mega X)": "R", "Raichu (Mega Y)": "R", "Dragonite (Mega)": "R", "Starmie (Mega)": "R",
+    "Skarmory (Mega)": "R", "Latios (Mega)": "R", "Rayquaza (Mega)": "R", "Delphox (Mega)": "R",
+    "Greninja (Mega)": "R", "Chesnaught (Mega)": "R", "Chandelure (Mega)": "R",
+    "Latias (Mega)": "", "Malamar (Mega)": "", "Falinks (Mega)": "",
+    "Clefable (Mega)": "?", "Victreebel (Mega)": "?", "Staraptor (Mega)": "?",
+}
+# Formas que só servem para virar outra (pré-evolução fora do PvPoke).
+PRE_EXTRA = {"Zacian (Crowned)": ["Zacian (Hero)"], "Zamazenta (Crowned)": ["Zamazenta (Hero)"],
+             "Keldeo (Resolute)": ["Keldeo"]}
+# Notas escritas à mão (somadas às automáticas).
+NOTA_EXTRA = {
+    "Zacian (Hero)": "Precisa dele para virar Zacian (Crowned)",
+    "Zamazenta (Hero)": "Precisa dele para virar Zamazenta (Crowned)",
+    "Clefable (Mega)": "Mega nova: ainda sem dados confiáveis de reide",
+    "Victreebel (Mega)": "Mega nova: ainda sem dados confiáveis de reide",
+    "Staraptor (Mega)": "Mega nova: ainda sem dados confiáveis de reide",
+}
+
 ROTULO = {"G": "Grande Liga", "U": "Ultra Liga", "M": "Liga Mestra", "R": "Reides", "X": "Batalhas Max"}
 CHAVE = {"G": "grande", "U": "ultra", "M": "mestra", "R": "reides", "X": "max"}
 
-def gerar(caminho_json):
+
+def rx_de(nome):
+    if nome in RX:
+        return RX[nome]
+    if nome in U:
+        return "".join(c for c in U[nome][0] if c in "RX")
+    return ""
+
+
+def gerar(caminho_json, pasta_pvpoke):
+    import pvpoke
     d = json.load(open(caminho_json))["pokemon"]
     nomes = {p["nome"] for p in d}
-    erros = [n for n in U if n not in nomes]
+    erros = [n for n in list(U) + list(RX) if n not in nomes]
     for n, (_, pre, _) in U.items():
         erros += [p for p in pre.split(";") if p and p not in nomes]
     if erros:
         sys.exit("Nomes não encontrados: " + ", ".join(sorted(set(erros))))
-    proprio, vem_de = {}, {}
-    for n, (letras, pre, nota) in U.items():
-        proprio[n] = (letras, nota)
+    por_id, por_nome, ranks, ts = pvpoke.carregar(pasta_pvpoke)
+    # nome PvPoke -> nossos nomes
+    nosso = {}
+    for p in d:
+        nosso.setdefault(pvpoke.nome_pvpoke(p["nome"]), []).append(p["nome"])
+
+    # Uso próprio de cada Pokémon
+    proprio = {}
+    for p in d:
+        n = p["nome"]
+        pvp = pvpoke.uso_pvp(n, ranks)
+        rx = rx_de(n)
+        proprio[n] = (pvp, rx.replace("?", ""), "?" in rx)
+
+    # Evoluções: de quem cada um vem (lista do script + família do PvPoke)
+    vem_de = {}
+    for n, (_, pre, _) in U.items():
         for p in filter(None, pre.split(";")):
-            vem_de.setdefault(p, []).append(n)
+            vem_de.setdefault(p, set()).add(n)
+    for n, pres in PRE_EXTRA.items():
+        for p in pres:
+            vem_de.setdefault(p, set()).add(n)
+    for p in d:
+        g = por_nome.get(pvpoke.nome_pvpoke(p["nome"]))
+        fam = (g or {}).get("family") or {}
+        if "Mega" in p["nome"] or "Primal" in p["nome"]:
+            continue
+        # sobe a cadeia de pais
+        atual, vistos = fam.get("parent"), set()
+        while atual and atual in por_id and atual not in vistos:
+            vistos.add(atual)
+            pai = por_id[atual]
+            for nome_pai in nosso.get(pai["speciesName"], []):
+                if nome_pai != p["nome"]:
+                    vem_de.setdefault(nome_pai, set()).add(p["nome"])
+            atual = (pai.get("family") or {}).get("parent")
+    # Correção: no PvPoke a família do Sinistcha está invertida.
+    vem_de.pop("Sinistcha", None)
+    vem_de.setdefault("Poltchageist", set()).add("Sinistcha")
+
+    def letras(n):
+        pvp, rx, _ = proprio[n]
+        return set(pvp) | set(rx)
+
+    def texto_proprio(n):
+        pvp, rx, _ = proprio[n]
+        partes = []
+        for c in "GUM":
+            if c in pvp:
+                pos, somb = pvp[c]
+                partes.append(f"{ROTULO[c]} #{pos}" + (" (Sombroso)" if somb else ""))
+        partes += [ROTULO[c] for c in "RX" if c in rx]
+        return ", ".join(partes)
+
     saida = []
     for p in d:
         n = p["nome"]
-        usos, notas, conferir = set(), [], False
-        if n in proprio:
-            l, nota = proprio[n]
-            conferir |= l.endswith("?")
-            usos |= set(l.rstrip("?"))
-            notas.append(nota)
-        for evo in vem_de.get(n, []):
-            l, nota = proprio[evo]
-            conferir |= l.endswith("?")
-            usos |= set(l.rstrip("?"))
-            notas.append(f"Evoluir para {evo}: " + ", ".join(ROTULO[c] for c in "GUMRX" if c in l))
+        usos, notas = set(letras(n)), []
+        conferir = proprio[n][2]
+        if usos:
+            t = texto_proprio(n)
+            evos = vem_de.get(n, set())
+            pvp_proprio = set(proprio[n][0])
+            if pvp_proprio and evos and all(not (pvp_proprio & letras(e)) for e in evos):
+                t += " — use sem evoluir"
+            notas.append(t)
+        for evo in sorted(vem_de.get(n, set())):
+            l = letras(evo)
+            if l:
+                usos |= l
+                notas.append(f"Evoluir para {evo}: " + ", ".join(ROTULO[c] for c in "GUMRX" if c in l))
+        if n in NOTA_EXTRA:
+            notas.append(NOTA_EXTRA[n])
         novo = "Batalha" if usos else "Exp"
         saida.append({
             "dex": p["dex"], "nome": n, "antes": p["status"], "depois": novo,
             "usos": [CHAVE[c] for c in "GUMRX" if c in usos],
             "nota": " · ".join(notas) if notas else "Sem uso relevante em batalha: só exp",
-            "conferir": conferir,
+            "conferir": conferir, "novo": p.get("_novo", False),
         })
-    return saida
+    return saida, ts
+
 
 if __name__ == "__main__":
-    s = gerar(sys.argv[1])
-    json.dump(s, open(sys.argv[2], "w"), ensure_ascii=False)
+    sys.path.insert(0, __import__("os").path.dirname(__file__))
+    s, ts = gerar(sys.argv[1], sys.argv[2])
+    json.dump(s, open(sys.argv[3], "w"), ensure_ascii=False)
     from collections import Counter
+    print("PvPoke:", ts)
     print(Counter((x["antes"], x["depois"]) for x in s))
     print("conferir:", sum(x["conferir"] for x in s))
