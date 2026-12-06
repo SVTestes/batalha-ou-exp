@@ -308,10 +308,44 @@ def gerar(caminho_json, pasta_pvpoke):
     return saida, ts
 
 
+def aplicar(caminho_json, pasta_pvpoke):
+    """Grava usos/nota/status no pokemon.json e incrementa a versao."""
+    import datetime
+    s, ts = gerar(caminho_json, pasta_pvpoke)
+    dados = json.load(open(caminho_json))
+    por_nome = {x["nome"]: x for x in s}
+    mudou = 0
+    for p in dados["pokemon"]:
+        x = por_nome[p["nome"]]
+        antes = (p.get("status"), p.get("usos"), p.get("nota"))
+        p["status"] = x["depois"]
+        p["usos"] = x["usos"]
+        p["nota"] = x["nota"]
+        p["familia_de"] = None
+        p.pop("_novo", None)
+        mudou += antes != (p["status"], p["usos"], p["nota"])
+    if mudou:
+        dados["versao"] = int(dados.get("versao", 0)) + 1
+        dados["atualizado_em"] = datetime.date.today().isoformat()
+    with open(caminho_json, "w") as f:
+        f.write('{"versao":%d,"atualizado_em":"%s","fonte_pvpoke":"%s","pokemon":[\n' % (
+            dados["versao"], dados["atualizado_em"], ts))
+        f.write(",\n".join(json.dumps(p, ensure_ascii=False, separators=(",", ":")) for p in dados["pokemon"]))
+        f.write("\n]}\n")
+    return mudou, dados["versao"]
+
+
 if __name__ == "__main__":
+    # proposta <pokemon.json> <pasta_pvpoke> <saida.json>  -> só gera a proposta para revisão
+    # aplicar  <pokemon.json> <pasta_pvpoke>               -> grava no pokemon.json
     sys.path.insert(0, __import__("os").path.dirname(__file__))
-    s, ts = gerar(sys.argv[1], sys.argv[2])
-    json.dump(s, open(sys.argv[3], "w"), ensure_ascii=False)
+    cmd = sys.argv[1]
+    if cmd == "aplicar":
+        mudou, versao = aplicar(sys.argv[2], sys.argv[3])
+        print(f"{mudou} Pokémon mudaram; versao agora = {versao}")
+        sys.exit(0)
+    s, ts = gerar(sys.argv[2], sys.argv[3])
+    json.dump(s, open(sys.argv[4], "w"), ensure_ascii=False)
     from collections import Counter
     print("PvPoke:", ts)
     print(Counter((x["antes"], x["depois"]) for x in s))

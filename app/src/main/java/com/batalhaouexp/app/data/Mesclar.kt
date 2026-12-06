@@ -3,9 +3,10 @@ package com.batalhaouexp.app.data
 /**
  * Junta os dados do JSON com as alterações locais e calcula o status efetivo.
  *
- * Regras de herança (as mesmas do CLAUDE.md):
- * - Evoluções seguem a forma inicial da família (campo familia_de). Se o usuário
- *   trocar o status da forma inicial, as evoluções acompanham.
+ * - Alteração do usuário ("Editar") tem prioridade sobre tudo.
+ * - Se o Pokémon tem o campo usos: BATALHA se for útil em pelo menos uma das
+ *   batalhas escolhidas pelo usuário; senão EXP.
+ * - JSON antigo sem usos: usa o status do JSON (e familia_de, se houver).
  * - Pokémon adicionado com "herdar": herda de quem ele evolui; se não informado e
  *   for Mega/Primal, herda da forma base com o mesmo nome.
  */
@@ -17,7 +18,7 @@ object Mesclar {
         return if (variante.startsWith("Mega") || variante.startsWith("Primal")) nome.substringBefore(" (") else null
     }
 
-    fun aplicar(base: List<Pokemon>, ed: Edicoes): List<PokemonView> {
+    fun aplicar(base: List<Pokemon>, ed: Edicoes, modos: Set<String> = Modos.TODOS.toSet()): List<PokemonView> {
         val novosPorNome = ed.novos.associateBy { it.nome }
         val todos = base.filter { it.nome !in novosPorNome } + ed.novos.map { n ->
             Pokemon(
@@ -48,18 +49,21 @@ object Mesclar {
             if (fam != null && fam != p.nome && prof < PROFUNDIDADE_MAX) {
                 porNome[fam]?.let { return status(it, prof + 1) }
             }
+            p.usos?.let { u -> return if (u.any { it in modos }) "Batalha" else "Exp" }
             return p.status
         }
 
         return todos.map { p ->
             val alterado = ed.status.containsKey(p.nome)
             val st = status(p)
+            val fam = if (alterado || st == null) null else familia(p)
             PokemonView(
                 pokemon = p,
                 status = st,
-                via = if (alterado || st == null) null else familia(p),
+                via = fam,
                 alterado = alterado,
                 novo = p.nome in novosPorNome,
+                porModos = !alterado && fam == null && p.usos != null,
             )
         }.sortedBy { it.pokemon.dex }
     }

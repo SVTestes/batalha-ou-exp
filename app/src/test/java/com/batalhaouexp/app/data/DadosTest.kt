@@ -14,8 +14,8 @@ class DadosTest {
     private fun st(nome: String, l: List<PokemonView>) = l.first { it.nome == nome }.status
 
     @Test fun carregaTudo() {
-        assertEquals(1214, dados.lista.size)
-        assertEquals(1214, semEdicoes.size)
+        assertEquals(1234, dados.lista.size)
+        assertEquals(1234, semEdicoes.size)
     }
 
     @Test fun semEdicoesMantemStatusDoJson() {
@@ -34,15 +34,40 @@ class DadosTest {
         assertTrue(Busca.buscar("bulb", semEdicoes).size <= 12)
     }
 
-    @Test fun editarFormaInicialMudaAFamilia() {
-        val l = Mesclar.aplicar(dados.lista, Edicoes(status = mapOf("Bulbasaur" to "Exp")))
+    @Test fun edicaoTemPrioridade() {
+        val l = Mesclar.aplicar(dados.lista, Edicoes(status = mapOf("Bulbasaur" to "Exp")), setOf("max"))
         assertEquals("Exp", st("Bulbasaur", l))
-        assertEquals("Exp", st("Ivysaur", l))
-        assertEquals("Exp", st("Venusaur (Mega)", l))
         assertTrue(l.first { it.nome == "Bulbasaur" }.alterado)
+        assertEquals("Batalha", st("Ivysaur", l)) // sem cascata: cada um tem seus próprios usos
         val sem = Mesclar.aplicar(dados.lista, Edicoes(status = mapOf("Ivysaur" to SEM_MARCACAO)))
         assertNull(st("Ivysaur", sem))
-        assertEquals("Batalha", st("Venusaur", sem))
+    }
+
+    @Test fun vereditoPelasBatalhasEscolhidas() {
+        val c = dados.lista.first { it.nome == "Corviknight" }
+        assertTrue("ultra" in c.usos!!)
+        assertEquals("Batalha", st("Corviknight", Mesclar.aplicar(dados.lista, Edicoes(), setOf("ultra"))))
+        val soMestra = Mesclar.aplicar(dados.lista, Edicoes(), setOf("mestra"))
+        assertEquals("Exp", st("Corviknight", soMestra))
+        assertTrue(soMestra.first { it.nome == "Corviknight" }.porModos)
+        assertEquals("Batalha", st("Rookidee", Mesclar.aplicar(dados.lista, Edicoes(), setOf("ultra"))))
+        assertEquals("Exp", st("Slaking", semEdicoes))
+        assertEquals("Batalha", st("Vigoroth", semEdicoes))
+        Mesclar.aplicar(dados.lista, Edicoes(), emptySet()).forEach { assertEquals(it.nome, "Exp", it.status) }
+    }
+
+    @Test fun jsonAntigoSemUsosUsaStatus() {
+        val antigo = dados.lista.map { it.copy(usos = null, status = if (it.nome == "Slaking") "Batalha" else it.status) }
+        assertEquals("Batalha", st("Slaking", Mesclar.aplicar(antigo, Edicoes(), emptySet())))
+    }
+
+    @Test fun todosTemUsosENota() {
+        dados.lista.forEach {
+            assertTrue(it.nome, it.usos != null && it.nota != null)
+            it.usos!!.forEach { u -> assertTrue("$u em ${it.nome}", u in Modos.TODOS) }
+            assertEquals(it.nome, if (it.usos!!.isNotEmpty()) "Batalha" else "Exp", it.status)
+        }
+        assertEquals("nomes repetidos", dados.lista.size, dados.lista.map { it.nome }.toSet().size)
     }
 
     @Test fun adicionarPokemonHerda() {
@@ -55,7 +80,7 @@ class DadosTest {
         )
         val l = Mesclar.aplicar(dados.lista, ed)
         assertEquals("Batalha", st("Gastlyzinho", l))
-        assertEquals("Gastly", l.first { it.nome == "Gastlyzinho" }.via)
+        assertEquals("Haunter", l.first { it.nome == "Gastlyzinho" }.via)
         assertEquals("Batalha", st("Gengar (Mega Z)", l))
         assertEquals("Exp", st("Teste", l))
         assertTrue(l.first { it.nome == "Teste" }.novo)
