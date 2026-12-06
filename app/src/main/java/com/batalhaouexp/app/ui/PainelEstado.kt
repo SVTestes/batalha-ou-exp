@@ -17,6 +17,8 @@ class PainelEstado {
     var editando by mutableStateOf<String?>(null)
     /** Incrementar para pedir foco no campo de busca (e abrir o teclado). */
     var pedidoDeFoco by mutableIntStateOf(0)
+    /** Modo compacto da janela flutuante (só a barra de busca). Lembrado entre aberturas. */
+    var compacto by mutableStateOf(false)
 
     /** Usado também pela fase 2 (ler tela) para abrir direto num resultado. */
     fun abrirCom(nome: String) {

@@ -63,12 +63,15 @@ class OverlayService : LifecycleService(), SavedStateRegistryOwner {
     private var painel: View? = null
     private var animacao: ValueAnimator? = null
     private val estado = PainelEstado()
+    /** Hora em que o painel fechou por toque fora (evita reabrir no mesmo toque na bolinha). */
+    private var fechouPorToqueFora = 0L
 
     override fun onCreate() {
         controladorEstado.performAttach()
         controladorEstado.performRestore(null)
         super.onCreate()
         wm = getSystemService(WINDOW_SERVICE) as WindowManager
+        estado.compacto = getSharedPreferences("painel", Context.MODE_PRIVATE).getBoolean("compacto", false)
         criarCanal()
         lifecycleScope.launch { app.atualizador.abriuTelaDoSistema.collect { fecharPainel() } }
     }
@@ -257,7 +260,7 @@ class OverlayService : LifecycleService(), SavedStateRegistryOwner {
                 MotionEvent.ACTION_UP -> {
                     v.isPressed = false
                     if (!arrastando) {
-                        alternarPainel()
+                        if (System.currentTimeMillis() - fechouPorToqueFora > 400) alternarPainel()
                     } else {
                         val fechar = pertoDaLixeira()
                         esconderLixeira()
@@ -284,7 +287,14 @@ class OverlayService : LifecycleService(), SavedStateRegistryOwner {
 
     private fun abrirPainel() {
         if (painel != null) return
-        val raiz = RaizPainel(this) { if (!estado.voltar()) fecharPainel() }
+        val raiz = RaizPainel(
+            this,
+            onVoltar = { if (!estado.voltar()) fecharPainel() },
+            onToqueFora = {
+                fechouPorToqueFora = System.currentTimeMillis()
+                fecharPainel()
+            },
+        )
         raiz.setViewTreeLifecycleOwner(this)
         raiz.setViewTreeSavedStateRegistryOwner(this)
         val alturaMax = (tamanhoTela().second * 0.6f / resources.displayMetrics.density).dp
@@ -293,22 +303,12 @@ class OverlayService : LifecycleService(), SavedStateRegistryOwner {
             setContent {
                 // Sem barra de copiar/colar flutuante: ela não funciona bem fora de uma Activity.
                 CompositionLocalProvider(LocalTextToolbar provides SemBarraDeTexto) {
-                    Tema { PainelFlutuante(estado, alturaMax, ::fecharPainel) }
+                    Tema { PainelFlutuante(estado, alturaMax, ::fecharPainel, ::mudarModo) }
                 }
             }
         }
         raiz.addView(compose, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        val p = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.MATCH_PARENT,
-            WindowManager.LayoutParams.MATCH_PARENT,
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            0, // focável: o teclado pode aparecer
-            PixelFormat.TRANSLUCENT,
-        ).apply {
-            gravity = Gravity.TOP or Gravity.START
-            softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE or
-                WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE
-        }
+        val p = parametrosPainel(estado.compacto)
         try {
             wm.addView(raiz, p)
             painel = raiz
@@ -318,6 +318,32 @@ class OverlayService : LifecycleService(), SavedStateRegistryOwner {
         estado.pedidoDeFoco++
         lifecycleScope.launch { app.repo.sincronizar() }
         lifecycleScope.launch { app.atualizador.verificar(forcar = false) }
+    }
+
+    /**
+     * Normal: tela inteira, bloqueia o jogo (tocar no fundo escuro fecha).
+     * Compacto: só a faixa do topo; toques fora vão para o jogo e fecham o painel.
+     * Nos dois casos a janela é focável, para o teclado aparecer.
+     */
+    private fun parametrosPainel(compacto: Boolean) = WindowManager.LayoutParams(
+        WindowManager.LayoutParams.MATCH_PARENT,
+        if (compacto) WindowManager.LayoutParams.WRAP_CONTENT else WindowManager.LayoutParams.MATCH_PARENT,
+        WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+        if (compacto) {
+            WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH
+        } else 0,
+        PixelFormat.TRANSLUCENT,
+    ).apply {
+        gravity = Gravity.TOP or Gravity.START
+        softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE or
+            WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE
+    }
+
+    private fun mudarModo(compacto: Boolean) {
+        estado.compacto = compacto
+        getSharedPreferences("painel", Context.MODE_PRIVATE).edit().putBoolean("compacto", compacto).apply()
+        painel?.let { runCatching { wm.updateViewLayout(it, parametrosPainel(compacto)) } }
+        estado.pedidoDeFoco++
     }
 
     private fun fecharPainel() {
