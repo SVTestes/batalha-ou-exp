@@ -6,6 +6,7 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.widget.FrameLayout
 import android.view.View
 
@@ -85,8 +86,20 @@ class LixeiraView(context: Context) : View(context) {
     }
 }
 
-/** Raiz da janela do painel: captura o botão Voltar. */
-class RaizPainel(context: Context, private val onVoltar: () -> Unit) : FrameLayout(context) {
+/** Raiz da janela do painel: captura o botão Voltar e toques fora da janela (modo compacto). */
+class RaizPainel(
+    context: Context,
+    private val onVoltar: () -> Unit,
+    private val onToqueFora: () -> Unit,
+) : FrameLayout(context) {
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        if (event.actionMasked == MotionEvent.ACTION_OUTSIDE) {
+            onToqueFora()
+            return true
+        }
+        return super.dispatchTouchEvent(event)
+    }
+
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (event.keyCode == KeyEvent.KEYCODE_BACK) {
             if (event.action == KeyEvent.ACTION_UP && !event.isCanceled) onVoltar()

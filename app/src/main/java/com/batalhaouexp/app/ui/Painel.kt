@@ -1,6 +1,9 @@
 package com.batalhaouexp.app.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -75,12 +78,13 @@ fun Painel(
     estado: PainelEstado,
     onFechar: (() -> Unit)?,
     modifier: Modifier = Modifier,
+    onCompactar: (() -> Unit)? = null,
     extraTopo: @Composable () -> Unit = {},
 ) {
     val c = LocalCores.current
     Column(modifier.background(c.fundo)) {
         when (estado.tela) {
-            Tela.BUSCA -> TelaBusca(estado, onFechar, extraTopo)
+            Tela.BUSCA -> TelaBusca(estado, onFechar, onCompactar, extraTopo)
             Tela.EDITAR -> TelaEditar(estado)
             Tela.ADICIONAR -> TelaAdicionar(estado)
             Tela.ALTERACOES -> TelaAlteracoes(estado)
@@ -89,7 +93,13 @@ fun Painel(
 }
 
 @Composable
-fun Cabecalho(titulo: String, direita: String?, onFechar: (() -> Unit)?, conteudo: @Composable () -> Unit = {}) {
+fun Cabecalho(
+    titulo: String,
+    direita: String?,
+    onFechar: (() -> Unit)?,
+    onCompactar: (() -> Unit)? = null,
+    conteudo: @Composable () -> Unit = {},
+) {
     val c = LocalCores.current
     Column(
         Modifier
@@ -109,6 +119,17 @@ fun Cabecalho(titulo: String, direita: String?, onFechar: (() -> Unit)?, conteud
             Spacer(Modifier.width(10.dp))
             Text(titulo, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.weight(1f))
             if (direita != null) Text(direita, color = Color.White.copy(alpha = 0.85f), fontSize = 13.sp)
+            if (onCompactar != null) {
+                Text(
+                    "▭ Compacto", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier
+                        .padding(start = 8.dp)
+                        .clip(RoundedCornerShape(999.dp))
+                        .border(1.dp, Color.White.copy(alpha = 0.7f), RoundedCornerShape(999.dp))
+                        .clickable(onClick = onCompactar)
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                )
+            }
             if (onFechar != null) {
                 Box(
                     Modifier
@@ -125,7 +146,12 @@ fun Cabecalho(titulo: String, direita: String?, onFechar: (() -> Unit)?, conteud
 }
 
 @Composable
-private fun TelaBusca(estado: PainelEstado, onFechar: (() -> Unit)?, extraTopo: @Composable () -> Unit) {
+private fun TelaBusca(
+    estado: PainelEstado,
+    onFechar: (() -> Unit)?,
+    onCompactar: (() -> Unit)?,
+    extraTopo: @Composable () -> Unit,
+) {
     val ctx = LocalContext.current
     val app = ctx.app
     val c = LocalCores.current
@@ -137,7 +163,7 @@ private fun TelaBusca(estado: PainelEstado, onFechar: (() -> Unit)?, extraTopo: 
     val resultados = remember(texto, lista) { Busca.buscar(texto, lista) }
     val sel = estado.selecionado.coerceIn(0, (resultados.size - 1).coerceAtLeast(0))
 
-    Cabecalho("Batalha ou Exp", "${lista.size} Pokémon", onFechar) {
+    Cabecalho("Batalha ou Exp", "${lista.size} Pokémon", onFechar, onCompactar) {
         Spacer(Modifier.size(8.dp))
         CampoBusca(estado)
     }
@@ -190,7 +216,7 @@ private fun TelaBusca(estado: PainelEstado, onFechar: (() -> Unit)?, extraTopo: 
 }
 
 @Composable
-private fun CampoBusca(estado: PainelEstado) {
+private fun CampoBusca(estado: PainelEstado, modifier: Modifier = Modifier, compacto: Boolean = false) {
     val c = LocalCores.current
     val foco = remember { FocusRequester() }
     val teclado = LocalSoftwareKeyboardController.current
@@ -202,8 +228,10 @@ private fun CampoBusca(estado: PainelEstado) {
         }
     }
     val forma = RoundedCornerShape(12.dp)
+    val tamanhoFonte = if (compacto) 16.sp else 18.sp
+    val vertical = if (compacto) 8.dp else 12.dp
     Box(
-        Modifier
+        modifier
             .fillMaxWidth()
             .clip(forma)
             .background(c.visor)
@@ -213,7 +241,7 @@ private fun CampoBusca(estado: PainelEstado) {
             value = estado.consulta,
             onValueChange = { estado.consulta = it; estado.selecionado = 0 },
             singleLine = true,
-            textStyle = TextStyle(color = c.visorTexto, fontSize = 18.sp, fontWeight = FontWeight.SemiBold),
+            textStyle = TextStyle(color = c.visorTexto, fontSize = tamanhoFonte, fontWeight = FontWeight.SemiBold),
             cursorBrush = SolidColor(c.visorTexto),
             keyboardOptions = KeyboardOptions(
                 capitalization = KeyboardCapitalization.None,
@@ -224,11 +252,11 @@ private fun CampoBusca(estado: PainelEstado) {
             modifier = Modifier
                 .fillMaxWidth()
                 .focusRequester(foco)
-                .padding(start = 14.dp, end = 48.dp, top = 12.dp, bottom = 12.dp),
+                .padding(start = 14.dp, end = 48.dp, top = vertical, bottom = vertical),
             decorationBox = { campo ->
                 Box {
                     if (estado.consulta.text.isEmpty()) {
-                        Text("Digite o nome… ex: gastly", color = c.visorDica, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                        Text("Digite o nome… ex: gastly", color = c.visorDica, fontSize = tamanhoFonte, fontWeight = FontWeight.SemiBold)
                     }
                     campo()
                 }
@@ -239,7 +267,7 @@ private fun CampoBusca(estado: PainelEstado) {
                 Modifier
                     .align(Alignment.CenterEnd)
                     .padding(end = 6.dp)
-                    .size(36.dp)
+                    .size(if (compacto) 32.dp else 36.dp)
                     .clip(RoundedCornerShape(8.dp))
                     .clickable {
                         estado.consulta = estado.consulta.copy(text = "")
@@ -429,9 +457,21 @@ private fun LinhaAtualizar(texto: String, botao: String, onClick: () -> Unit) {
     }
 }
 
-/** Fundo escurecido + painel no topo (~60% da altura). Tocar fora fecha. */
+/**
+ * Painel flutuante. Normal: fundo escurecido + painel no topo (~60% da altura), tocar fora fecha.
+ * Compacto: só a barra de busca e o veredito pequeno, sem cobrir o jogo.
+ */
 @Composable
-fun PainelFlutuante(estado: PainelEstado, alturaMaxima: Dp, onFechar: () -> Unit) {
+fun PainelFlutuante(
+    estado: PainelEstado,
+    alturaMaxima: Dp,
+    onFechar: () -> Unit,
+    onMudarModo: (compacto: Boolean) -> Unit,
+) {
+    if (estado.compacto && estado.tela == Tela.BUSCA) {
+        PainelCompacto(estado, onExpandir = { onMudarModo(false) })
+        return
+    }
     val semEfeito = remember { MutableInteractionSource() }
     val semEfeito2 = remember { MutableInteractionSource() }
     Box(
@@ -443,6 +483,7 @@ fun PainelFlutuante(estado: PainelEstado, alturaMaxima: Dp, onFechar: () -> Unit
         Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.ime)) {
             Painel(
                 estado, onFechar,
+                onCompactar = { onMudarModo(true) },
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(max = alturaMaxima)
@@ -450,6 +491,88 @@ fun PainelFlutuante(estado: PainelEstado, alturaMaxima: Dp, onFechar: () -> Unit
                     .clip(RoundedCornerShape(bottomStart = 20.dp, bottomEnd = 20.dp))
                     .clickable(interactionSource = semEfeito2, indication = null) { },
             )
+        }
+    }
+}
+
+/** Modo compacto: barra de busca + veredito pequeno + outras opções em uma linha. */
+@Composable
+private fun PainelCompacto(estado: PainelEstado, onExpandir: () -> Unit) {
+    val app = LocalContext.current.app
+    val c = LocalCores.current
+    val lista by app.repo.lista.collectAsState()
+    val texto = estado.consulta.text
+    val resultados = remember(texto, lista) { Busca.buscar(texto, lista, 6) }
+    val sel = estado.selecionado.coerceIn(0, (resultados.size - 1).coerceAtLeast(0))
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .windowInsetsPadding(WindowInsets.statusBars)
+            .padding(horizontal = 8.dp, vertical = 6.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(c.vermelho)
+            .padding(6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            CampoBusca(estado, Modifier.weight(1f), compacto = true)
+            Box(
+                Modifier
+                    .padding(start = 6.dp)
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .clickable(onClick = onExpandir),
+                contentAlignment = Alignment.Center,
+            ) { Text("⤢", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold) }
+        }
+        when {
+            texto.isBlank() -> Unit
+            resultados.isEmpty() -> Text(
+                "Nada encontrado", color = Color.White, fontSize = 13.sp,
+                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+            )
+            else -> {
+                val p = resultados[sel]
+                val frente = if (p.status == "Exp") c.expTexto else Color.White
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(c.corStatus(p.status))
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(rotulo(p.status), color = frente, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        p.nome, color = frente, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+                    )
+                }
+                if (resultados.size > 1) {
+                    Row(
+                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        resultados.forEachIndexed { j, o ->
+                            if (j != sel) {
+                                Row(
+                                    Modifier
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(Color.White.copy(alpha = 0.92f))
+                                        .clickable { estado.selecionado = j }
+                                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Box(Modifier.size(9.dp).clip(CircleShape).background(c.corStatus(o.status)))
+                                    Spacer(Modifier.width(5.dp))
+                                    Text(o.nome, fontSize = 12.sp, color = Color(0xFF141414), maxLines = 1)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }
