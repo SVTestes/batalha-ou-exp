@@ -1,0 +1,455 @@
+package com.batalhaouexp.app.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.batalhaouexp.app.BuildConfig
+import com.batalhaouexp.app.app
+import com.batalhaouexp.app.data.Busca
+import com.batalhaouexp.app.data.PokemonView
+import com.batalhaouexp.app.update.EstadoAtualizacao
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+/**
+ * Painel de busca, igual ao referencia/prototipo-web.html.
+ * Usado na janela flutuante (onFechar != null) e dentro do app.
+ */
+@Composable
+fun Painel(
+    estado: PainelEstado,
+    onFechar: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+    extraTopo: @Composable () -> Unit = {},
+) {
+    val c = LocalCores.current
+    Column(modifier.background(c.fundo)) {
+        when (estado.tela) {
+            Tela.BUSCA -> TelaBusca(estado, onFechar, extraTopo)
+            Tela.EDITAR -> TelaEditar(estado)
+            Tela.ADICIONAR -> TelaAdicionar(estado)
+            Tela.ALTERACOES -> TelaAlteracoes(estado)
+        }
+    }
+}
+
+@Composable
+fun Cabecalho(titulo: String, direita: String?, onFechar: (() -> Unit)?, conteudo: @Composable () -> Unit = {}) {
+    val c = LocalCores.current
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .background(c.vermelho)
+            .windowInsetsPadding(WindowInsets.statusBars)
+            .padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 12.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier
+                    .size(22.dp)
+                    .clip(CircleShape)
+                    .background(Brush.radialGradient(listOf(Color(0xFFBFE9FF), Color(0xFF2A9FD6), Color(0xFF0B5C86))))
+                    .border(3.dp, Color.White, CircleShape)
+            )
+            Spacer(Modifier.width(10.dp))
+            Text(titulo, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.weight(1f))
+            if (direita != null) Text(direita, color = Color.White.copy(alpha = 0.85f), fontSize = 13.sp)
+            if (onFechar != null) {
+                Box(
+                    Modifier
+                        .padding(start = 8.dp)
+                        .size(32.dp)
+                        .clip(CircleShape)
+                        .clickable(onClick = onFechar),
+                    contentAlignment = Alignment.Center,
+                ) { Text("×", color = Color.White, fontSize = 24.sp) }
+            }
+        }
+        conteudo()
+    }
+}
+
+@Composable
+private fun TelaBusca(estado: PainelEstado, onFechar: (() -> Unit)?, extraTopo: @Composable () -> Unit) {
+    val ctx = LocalContext.current
+    val app = ctx.app
+    val c = LocalCores.current
+    val lista by app.repo.lista.collectAsState()
+    val edicoes by app.repo.edicoes.edicoes.collectAsState()
+    val dados by app.repo.dados.collectAsState()
+    val atualizacao by app.atualizador.estado.collectAsState()
+    val texto = estado.consulta.text
+    val resultados = remember(texto, lista) { Busca.buscar(texto, lista) }
+    val sel = estado.selecionado.coerceIn(0, (resultados.size - 1).coerceAtLeast(0))
+
+    Cabecalho("Batalha ou Exp", "${lista.size} Pokémon", onFechar) {
+        Spacer(Modifier.size(8.dp))
+        CampoBusca(estado)
+    }
+    LazyColumn(
+        Modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(12.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        item { FaixaAtualizacao(atualizacao) { app.escopo.launch { app.atualizador.baixarEInstalar() } } }
+        item { extraTopo() }
+        when {
+            texto.isBlank() -> item { Vazio("Digite parte do nome. Evoluções herdam a cor da família.") }
+            resultados.isEmpty() -> item { Vazio("Nada encontrado para “${texto.trim()}”.") }
+            else -> {
+                item {
+                    CartaoResultado(
+                        resultados[sel],
+                        onEditar = { estado.editando = resultados[sel].nome; estado.tela = Tela.EDITAR },
+                        onDesfazer = {
+                            val p = resultados[sel]
+                            if (p.novo && !p.alterado) app.repo.edicoes.removerNovo(p.nome) else app.repo.edicoes.desfazerStatus(p.nome)
+                        },
+                    )
+                    Spacer(Modifier.size(6.dp))
+                }
+                itemsIndexed(resultados) { j, p ->
+                    if (j != sel) LinhaResultado(p) { estado.selecionado = j }
+                }
+            }
+        }
+        item { Legenda() }
+        item {
+            Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { estado.tela = Tela.ADICIONAR }, modifier = Modifier.weight(1f)) {
+                    Text("+ Adicionar Pokémon", color = c.tinta, fontSize = 13.sp)
+                }
+                OutlinedButton(onClick = { estado.tela = Tela.ALTERACOES }, modifier = Modifier.weight(1f)) {
+                    Text("Minhas alterações (${edicoes.total})", color = c.tinta, fontSize = 13.sp)
+                }
+            }
+        }
+        item {
+            Text(
+                "App ${BuildConfig.VERSION_NAME} · dados v${dados?.versao ?: "-"}",
+                color = c.mudo, fontSize = 12.sp, textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun CampoBusca(estado: PainelEstado) {
+    val c = LocalCores.current
+    val foco = remember { FocusRequester() }
+    val teclado = LocalSoftwareKeyboardController.current
+    LaunchedEffect(estado.pedidoDeFoco) {
+        if (estado.pedidoDeFoco > 0) {
+            delay(150)
+            runCatching { foco.requestFocus() }
+            teclado?.show()
+        }
+    }
+    val forma = RoundedCornerShape(12.dp)
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .clip(forma)
+            .background(c.visor)
+            .border(3.dp, Color(0xFF1A1A1A), forma)
+    ) {
+        BasicTextField(
+            value = estado.consulta,
+            onValueChange = { estado.consulta = it; estado.selecionado = 0 },
+            singleLine = true,
+            textStyle = TextStyle(color = c.visorTexto, fontSize = 18.sp, fontWeight = FontWeight.SemiBold),
+            cursorBrush = SolidColor(c.visorTexto),
+            keyboardOptions = KeyboardOptions(
+                capitalization = KeyboardCapitalization.None,
+                autoCorrectEnabled = false,
+                imeAction = ImeAction.Search,
+            ),
+            keyboardActions = KeyboardActions(onSearch = { teclado?.hide() }),
+            modifier = Modifier
+                .fillMaxWidth()
+                .focusRequester(foco)
+                .padding(start = 14.dp, end = 48.dp, top = 12.dp, bottom = 12.dp),
+            decorationBox = { campo ->
+                Box {
+                    if (estado.consulta.text.isEmpty()) {
+                        Text("Digite o nome… ex: gastly", color = c.visorDica, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                    campo()
+                }
+            },
+        )
+        if (estado.consulta.text.isNotEmpty()) {
+            Box(
+                Modifier
+                    .align(Alignment.CenterEnd)
+                    .padding(end = 6.dp)
+                    .size(36.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable {
+                        estado.consulta = estado.consulta.copy(text = "")
+                        estado.selecionado = 0
+                        runCatching { foco.requestFocus() }
+                        teclado?.show()
+                    },
+                contentAlignment = Alignment.Center,
+            ) { Text("×", color = c.visorTexto, fontSize = 22.sp) }
+        }
+    }
+}
+
+@Composable
+fun Vazio(texto: String) {
+    Text(
+        texto, color = LocalCores.current.mudo, textAlign = TextAlign.Center,
+        modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp, horizontal = 4.dp),
+    )
+}
+
+private fun porque(p: PokemonView): String = when {
+    p.alterado -> "Alterado por você"
+    p.status == null -> "Sem marcação"
+    p.via != null -> "Família de ${p.via}"
+    p.novo -> "Adicionado por você"
+    else -> "Marcado na planilha"
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun CartaoResultado(p: PokemonView, onEditar: () -> Unit, onDesfazer: () -> Unit) {
+    val c = LocalCores.current
+    val forma = RoundedCornerShape(16.dp)
+    val frente = if (p.status == "Exp") c.expTexto else Color.White
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(forma)
+            .background(c.cartao)
+            .border(1.dp, c.linha, forma)
+    ) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .background(c.corStatus(p.status))
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(rotulo(p.status), color = frente, fontWeight = FontWeight.Bold, fontSize = 40.sp, lineHeight = 42.sp)
+            Spacer(Modifier.weight(1f).width(12.dp))
+            Text(porque(p), color = frente.copy(alpha = 0.95f), fontSize = 14.sp, textAlign = TextAlign.End)
+        }
+        Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 10.dp)) {
+            FlowRow(verticalArrangement = Arrangement.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(p.nome, fontWeight = FontWeight.Bold, fontSize = 24.sp, color = c.tinta, lineHeight = 26.sp)
+                Text("#${p.pokemon.dex.toInt()}", color = c.mudo, fontSize = 14.sp, modifier = Modifier.padding(top = 8.dp))
+            }
+            if (p.alterado || p.novo) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
+                    Text(
+                        if (p.alterado) "alterado por você" else "adicionado por você",
+                        fontSize = 12.sp, color = c.mudo,
+                        modifier = Modifier
+                            .border(1.dp, c.linha, RoundedCornerShape(999.dp))
+                            .padding(horizontal = 8.dp, vertical = 2.dp),
+                    )
+                    TextButton(onClick = onDesfazer) { Text("desfazer", fontSize = 13.sp, color = c.vermelho) }
+                }
+            }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(vertical = 8.dp)) {
+                listOfNotNull(p.pokemon.tipo1, p.pokemon.tipo2).forEach { SeloTipo(it) }
+            }
+            Meta("Evolui", p.pokemon.evolucao ?: "Não evolui ou forma final")
+            Meta("Total base", p.pokemon.totalBase?.toString() ?: "—")
+            Button(
+                onClick = onEditar,
+                colors = ButtonDefaults.buttonColors(containerColor = c.vermelho, contentColor = Color.White),
+                modifier = Modifier.padding(top = 8.dp),
+            ) { Text("Editar") }
+        }
+    }
+}
+
+@Composable
+fun SeloTipo(tipo: String, selecionado: Boolean = true, onClick: (() -> Unit)? = null) {
+    val (nome, cor) = TIPOS[tipo] ?: (tipo to Color(0xFF888888))
+    val forma = RoundedCornerShape(999.dp)
+    var m = Modifier.clip(forma)
+    if (onClick != null) m = m.clickable(onClick = onClick)
+    m = if (selecionado) m.background(cor) else m.border(1.dp, cor, forma)
+    Text(
+        nome, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+        color = if (selecionado) Color.White else LocalCores.current.tinta,
+        modifier = m.padding(horizontal = 10.dp, vertical = 3.dp),
+    )
+}
+
+@Composable
+private fun Meta(rotulo: String, valor: String) {
+    val c = LocalCores.current
+    Row(Modifier.padding(vertical = 1.dp)) {
+        Text(rotulo, color = c.mudo, fontSize = 14.sp, modifier = Modifier.width(84.dp))
+        Text(valor, color = c.tinta, fontSize = 14.sp)
+    }
+}
+
+@Composable
+private fun LinhaResultado(p: PokemonView, onClick: () -> Unit) {
+    val c = LocalCores.current
+    val forma = RoundedCornerShape(12.dp)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 44.dp)
+            .clip(forma)
+            .background(c.cartao)
+            .border(1.dp, c.linha, forma)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(12.dp).clip(CircleShape).background(c.corStatus(p.status)))
+        Spacer(Modifier.width(10.dp))
+        Text(p.nome + if (p.alterado || p.novo) " ✎" else "", fontWeight = FontWeight.SemiBold, color = c.tinta, modifier = Modifier.weight(1f))
+        Text(rotulo(p.status), fontSize = 13.sp, color = c.mudo)
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun Legenda() {
+    val c = LocalCores.current
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        modifier = Modifier.padding(top = 10.dp, start = 2.dp),
+    ) {
+        listOf(c.batalha to "Evoluir pra batalha", c.exp to "Evoluir só pra exp", c.nenhum to "Sem marcação na planilha")
+            .forEach { (cor, txt) ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(10.dp).clip(CircleShape).background(cor))
+                    Spacer(Modifier.width(5.dp))
+                    Text(txt, fontSize = 13.sp, color = c.mudo)
+                }
+            }
+    }
+}
+
+@Composable
+private fun FaixaAtualizacao(estado: EstadoAtualizacao, onAtualizar: () -> Unit) {
+    val c = LocalCores.current
+    if (estado is EstadoAtualizacao.Nada) return
+    val forma = RoundedCornerShape(12.dp)
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(bottom = 6.dp)
+            .clip(forma)
+            .background(c.visor)
+            .padding(12.dp)
+    ) {
+        when (estado) {
+            is EstadoAtualizacao.Disponivel -> LinhaAtualizar("Nova versão disponível (${estado.versao.versionName})", "Atualizar", onAtualizar)
+            is EstadoAtualizacao.Erro -> LinhaAtualizar(estado.mensagem, "Tentar de novo", onAtualizar)
+            is EstadoAtualizacao.PrecisaPermissao -> LinhaAtualizar(
+                "Ative \"Permitir desta fonte\" na tela que abriu, volte e toque em Atualizar.", "Atualizar", onAtualizar,
+            )
+            is EstadoAtualizacao.Baixando -> {
+                Text("Baixando atualização… ${(estado.progresso * 100).toInt()}%", color = c.visorTexto, fontSize = 14.sp)
+                Spacer(Modifier.size(8.dp))
+                LinearProgressIndicator(progress = { estado.progresso }, modifier = Modifier.fillMaxWidth(), color = c.visorTexto)
+            }
+            EstadoAtualizacao.Nada -> Unit
+        }
+    }
+}
+
+@Composable
+private fun LinhaAtualizar(texto: String, botao: String, onClick: () -> Unit) {
+    val c = LocalCores.current
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(texto, color = c.visorTexto, fontSize = 14.sp, modifier = Modifier.weight(1f))
+        Spacer(Modifier.width(8.dp))
+        Button(onClick = onClick, colors = ButtonDefaults.buttonColors(containerColor = c.batalha, contentColor = Color.White)) {
+            Text(botao)
+        }
+    }
+}
+
+/** Fundo escurecido + painel no topo (~60% da altura). Tocar fora fecha. */
+@Composable
+fun PainelFlutuante(estado: PainelEstado, alturaMaxima: Dp, onFechar: () -> Unit) {
+    val semEfeito = remember { MutableInteractionSource() }
+    val semEfeito2 = remember { MutableInteractionSource() }
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.35f))
+            .clickable(interactionSource = semEfeito, indication = null, onClick = onFechar)
+    ) {
+        Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.ime)) {
+            Painel(
+                estado, onFechar,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = alturaMaxima)
+                    .weight(1f, fill = false)
+                    .clip(RoundedCornerShape(bottomStart = 20.dp, bottomEnd = 20.dp))
+                    .clickable(interactionSource = semEfeito2, indication = null) { },
+            )
+        }
+    }
+}
