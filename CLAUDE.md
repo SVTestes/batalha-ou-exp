@@ -1,0 +1,50 @@
+# Batalha ou Exp — app Android flutuante para Pokémon GO
+
+Projeto pessoal do Samuel. Fale sempre em português com ele. Ele não é desenvolvedor Android: quando precisar que ele faça algo (instalar, autorizar, clicar no GitHub), dê o passo a passo nível iniciante, um passo por vez, dizendo onde clicar e o que deve aparecer na tela.
+
+## O que o app faz
+
+Uma bolinha flutuante fica por cima do Pokémon GO. Tocando nela abre um painel pequeno com um campo de busca: digitando parte do nome de um Pokémon, o app mostra na hora se ele deve ser evoluído **pra batalha** (verde) ou **só pra exp** (âmbar), ou se não tem marcação (cinza).
+
+A referência visual e de comportamento é `referencia/prototipo-web.html` (abre no navegador). O app deve se comportar igual: busca tolerante a erro de digitação, resultado grande no topo, lista de outros resultados abaixo, tipos traduzidos para português.
+
+## Dados
+
+- Fonte: `data/pokemon.json` (1214 entradas, gerado da planilha "Pokédex Completa" do Samuel).
+- Campos: `dex`, `nome`, `status` (`Batalha` | `Exp` | null), `familia_de` (de quem o status foi herdado), `tipo1`, `tipo2`, `total_base`, `evolucao` (método de evolução para a próxima forma).
+- A planilha só marca a forma inicial de cada família. As evoluções herdam o status da família, já calculado no JSON. Regra usada (replicar no app para Pokémon adicionados ou editados):
+  1. Mega/Primal herdam da forma base com o mesmo nome (ex.: "Venusaur (Mega)" ← "Venusaur").
+  2. Sem marcação: herda da entrada anterior da mesma variante (mesmo texto entre parênteses, ex. "Alolan"; "Male"/"Female" contam como sem variante) se essa entrada anterior tiver `evolucao` preenchida (ou seja, evolui para esta).
+  3. Caso contrário, fica sem marcação.
+- Nomes em inglês (como no Pokémon GO). Busca ignora acentos, maiúsculas, espaços e pontuação.
+
+## Atualização automática dos DADOS (sem reinstalar)
+
+- O JSON vai embutido no APK como fallback.
+- Ao abrir o app/painel (no máximo 1 vez por hora), baixa `data/pokemon.json` do branch `main` via URL raw do GitHub, compara `versao` e guarda em cache local. Sem internet: usa o cache ou o embutido.
+- Ao mudar dados no repositório, incrementar `versao` no JSON.
+
+## Edição de dados
+
+Dois caminhos, ambos obrigatórios:
+1. **No próprio app (rápido):** no cartão do resultado, botão "Editar" para trocar o status (Batalha / Exp / Sem marcação) e botão "Adicionar Pokémon" (nome, dex, tipos, status, de qual Pokémon evolui). Fica salvo no aparelho como alteração local, que tem prioridade sobre o JSON baixado. Mostrar um selo discreto "alterado por você" e opção "desfazer". Tela "Minhas alterações" lista tudo e tem "Exportar" (copiar JSON para colar no Claude Code e tornar permanente no repositório).
+2. **Pelo Claude Code:** editar `data/pokemon.json`, incrementar `versao`, commit e push. O app pega na próxima abertura.
+
+## Atualização automática do APP
+
+- GitHub Actions (`.github/workflows/release.yml`): a cada push na `main` que mude código, compila o APK release assinado, usa `versionCode = github.run_number`, `versionName = 1.0.<run_number>`, e publica uma Release com o APK (`batalha-ou-exp.apk`) e um `version.json` (`versionCode`, `versionName`, `apkUrl`, `notas`).
+- O app, ao abrir, consulta a última Release. Se houver versão maior, mostra "Nova versão disponível — Atualizar". Ao tocar, baixa o APK e abre o instalador do Android. O Android exige que o usuário toque em "Atualizar" no instalador (fora da Play Store não existe instalação 100% silenciosa); o resto é automático.
+- Assinatura: gerar UM keystore uma única vez, guardar em secrets do repositório (`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`) e nunca trocar. Se a assinatura mudar, a atualização falha e é preciso desinstalar. Não commitar o keystore. Guardar um backup do keystore e senhas e avisar o Samuel onde ficou.
+- Exige repositório **público** para o app baixar Release e JSON sem token. Não colocar nenhum segredo no código.
+
+## Técnico
+
+- Kotlin, Jetpack Compose, minSdk 26, targetSdk atual. Sem bibliotecas pagas, sem servidor próprio, custo zero.
+- Sobreposição: foreground service com janela `TYPE_APPLICATION_OVERLAY`. Bolinha arrastável que gruda na borda mais próxima; toque abre/fecha o painel; arrastar a bolinha até um "X" na parte de baixo fecha o serviço. Quando o painel abre, a janela precisa receber foco para o teclado aparecer (tirar `FLAG_NOT_FOCUSABLE`); ao fechar, devolver a flag para não bloquear toques no jogo. Painel compacto (~60% da altura), fecha com voltar ou tocando fora.
+- Primeira abertura: tela simples explicando e pedindo as permissões "Sobrepor a outros apps", notificações (serviço em primeiro plano) e "Instalar apps desconhecidos" (para as atualizações).
+- Nome do app: "Batalha ou Exp". Ícone: Pokébola estilizada própria (não usar arte oficial).
+- O ambiente do Claude Code pode não ter Android SDK: quem compila é o GitHub Actions. Depois de cada push, acompanhar o workflow (`gh run watch`) e corrigir até ficar verde.
+
+## Fase 2 (opcional, depois): ler a tela
+
+Botão na bolinha "ler tela": captura um quadro com MediaProjection (o Android pede consentimento a cada sessão), roda OCR no aparelho com ML Kit Text Recognition (versão empacotada, gratuita e offline), procura nomes de Pokémon no texto e abre o resultado. Limitação: Pokémon com apelido mostram o apelido, não a espécie; nesse caso cair na busca manual. Deixar a arquitetura pronta para isso, mas só implementar quando o Samuel pedir.
