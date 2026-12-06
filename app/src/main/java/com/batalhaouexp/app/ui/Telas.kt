@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.sp
 import com.batalhaouexp.app.app
 import com.batalhaouexp.app.data.Busca
 import com.batalhaouexp.app.data.HERDAR
+import com.batalhaouexp.app.data.Modos
 import com.batalhaouexp.app.data.NovoPokemon
 import com.batalhaouexp.app.data.SEM_MARCACAO
 
@@ -95,8 +96,8 @@ fun TelaEditar(estado: PainelEstado) {
         BotaoStatus("EXP", c.exp, c.expTexto) { salvar("Exp") }
         BotaoStatus("SEM MARCAÇÃO", c.nenhum) { salvar(SEM_MARCACAO) }
         Text(
-            "Fica salvo só neste aparelho e tem prioridade sobre os dados baixados. " +
-                "Se for a primeira forma da família, as evoluções acompanham.",
+            "Fica salvo só neste aparelho e tem prioridade sobre os dados baixados " +
+                "e sobre as batalhas escolhidas.",
             color = c.mudo, fontSize = 13.sp,
         )
         if (p.alterado) {
@@ -257,5 +258,44 @@ private fun LinhaAlteracao(texto: String, cor: Color, onDesfazer: () -> Unit) {
         Spacer(Modifier.size(10.dp))
         Text(texto, color = c.tinta, modifier = Modifier.weight(1f))
         TextButton(onClick = onDesfazer) { Text("desfazer", color = c.vermelho) }
+    }
+}
+
+@Composable
+fun TelaModos(estado: PainelEstado) {
+    val app = LocalContext.current.app
+    val c = LocalCores.current
+    val modos by app.repo.modos.modos.collectAsState()
+    Cabecalho("Minhas batalhas", null, null)
+    Corpo {
+        Text("Quais batalhas te interessam?", fontWeight = FontWeight.Bold, fontSize = 20.sp, color = c.tinta)
+        Text(
+            "O Pokémon fica BATALHA se for útil em pelo menos uma das marcadas. " +
+                "Se só for útil nas outras, fica EXP e mostra onde ele é útil.",
+            color = c.mudo, fontSize = 13.sp,
+        )
+        Modos.TODOS.forEach { m ->
+            val marcado = m in modos
+            val forma = RoundedCornerShape(12.dp)
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(forma)
+                    .background(if (marcado) c.batalha.copy(alpha = 0.12f) else c.cartao)
+                    .border(1.dp, if (marcado) c.batalha else c.linha, forma)
+                    .clickable { app.repo.modos.alternar(m) }
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(if (marcado) "☑" else "☐", fontSize = 22.sp, color = if (marcado) c.batalha else c.mudo)
+                Spacer(Modifier.size(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(Modos.NOME[m] ?: m, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, color = c.tinta)
+                    Text(Modos.DESCRICAO[m] ?: "", fontSize = 13.sp, color = c.mudo)
+                }
+            }
+        }
+        if (modos.isEmpty()) Text("Nenhuma marcada: todos vão aparecer como EXP.", color = c.vermelho, fontSize = 13.sp)
+        Voltar(estado)
     }
 }

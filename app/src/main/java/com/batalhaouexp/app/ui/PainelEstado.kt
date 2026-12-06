@@ -7,7 +7,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 
-enum class Tela { BUSCA, EDITAR, ADICIONAR, ALTERACOES }
+enum class Tela { BUSCA, EDITAR, ADICIONAR, ALTERACOES, MODOS }
 
 /** Estado do painel. Fica vivo enquanto o serviço roda, então a busca não se perde ao fechar/abrir. */
 class PainelEstado {

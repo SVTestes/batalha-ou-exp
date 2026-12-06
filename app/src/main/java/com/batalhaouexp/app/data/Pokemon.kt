@@ -13,6 +13,10 @@ data class Pokemon(
     val tipo2: String?,
     val totalBase: Int?,
     val evolucao: String?,
+    /** Modalidades em que é útil (grande, ultra, mestra, reides, max). null = JSON antigo, sem o campo. */
+    val usos: List<String>? = null,
+    /** Explicação curta (posição no ranking, para quem evoluir etc.). */
+    val nota: String? = null,
 )
 
 /** Pokémon já com o status efetivo (depois de aplicar as alterações locais). */
@@ -26,7 +30,10 @@ data class PokemonView(
     val alterado: Boolean,
     /** Pokémon adicionado pelo usuário neste aparelho. */
     val novo: Boolean,
+    /** O status saiu das batalhas escolhidas pelo usuário (campo usos). */
+    val porModos: Boolean = false,
 ) {
+    val usos: List<String> get() = pokemon.usos ?: emptyList()
     val nome: String get() = pokemon.nome
     val chave: String = Busca.normalizar(pokemon.nome)
     val chaveBase: String = Busca.normalizar(pokemon.nome.substringBefore(" ("))
@@ -52,6 +59,8 @@ object PokemonJson {
         tipo2 = j.texto("tipo2"),
         totalBase = if (j.isNull("total_base")) null else j.optInt("total_base"),
         evolucao = j.texto("evolucao"),
+        usos = j.optJSONArray("usos")?.let { a -> (0 until a.length()).map { a.getString(it) } },
+        nota = j.texto("nota"),
     )
 }
 

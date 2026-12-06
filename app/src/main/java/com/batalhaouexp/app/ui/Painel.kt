@@ -64,6 +64,7 @@ import androidx.compose.ui.unit.sp
 import com.batalhaouexp.app.BuildConfig
 import com.batalhaouexp.app.app
 import com.batalhaouexp.app.data.Busca
+import com.batalhaouexp.app.data.Modos
 import com.batalhaouexp.app.data.PokemonView
 import com.batalhaouexp.app.update.EstadoAtualizacao
 import kotlinx.coroutines.delay
@@ -89,6 +90,7 @@ fun Painel(
             Tela.EDITAR -> TelaEditar(estado)
             Tela.ADICIONAR -> TelaAdicionar(estado)
             Tela.ALTERACOES -> TelaAlteracoes(estado)
+            Tela.MODOS -> TelaModos(estado)
         }
     }
 }
@@ -190,7 +192,7 @@ private fun TelaBusca(
         item { extraTopo() }
         estado.aviso?.let { aviso -> item { Aviso(aviso, LocalCores.current.mudo) } }
         when {
-            texto.isBlank() -> item { Vazio("Digite parte do nome. Evoluções herdam a cor da família.") }
+            texto.isBlank() -> item { Vazio("Digite parte do nome do Pokémon.") }
             resultados.isEmpty() -> item { Vazio("Nada encontrado para “${texto.trim()}”.") }
             else -> {
                 item {
@@ -211,7 +213,14 @@ private fun TelaBusca(
         }
         item { Legenda() }
         item {
-            Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            val modos by app.repo.modos.modos.collectAsState()
+            OutlinedButton(onClick = { estado.tela = Tela.MODOS }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                val quais = if (modos.size == Modos.TODOS.size) "todas" else if (modos.isEmpty()) "nenhuma" else Modos.nomes(modos, curto = true)
+                Text("Minhas batalhas: $quais", color = c.tinta, fontSize = 13.sp)
+            }
+        }
+        item {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = { estado.tela = Tela.ADICIONAR }, modifier = Modifier.weight(1f)) {
                     Text("+ Adicionar Pokémon", color = c.tinta, fontSize = 13.sp)
                 }
@@ -309,6 +318,9 @@ private fun porque(p: PokemonView): String = when {
     p.status == null -> "Sem marcação"
     p.via != null -> "Família de ${p.via}"
     p.novo -> "Adicionado por você"
+    p.porModos && p.status == "Batalha" -> "Útil nas suas batalhas"
+    p.porModos && p.usos.isNotEmpty() -> "Fora das suas batalhas"
+    p.porModos -> "Sem uso em batalha"
     else -> "Marcado na planilha"
 }
 
@@ -356,6 +368,10 @@ private fun CartaoResultado(p: PokemonView, onEditar: () -> Unit, onDesfazer: ()
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(vertical = 8.dp)) {
                 listOfNotNull(p.pokemon.tipo1, p.pokemon.tipo2).forEach { SeloTipo(it) }
             }
+            if (p.usos.isNotEmpty()) Meta("Útil em", Modos.nomes(p.usos))
+            p.pokemon.nota?.let {
+                Text(it, color = c.mudo, fontSize = 13.sp, lineHeight = 17.sp, modifier = Modifier.padding(top = 2.dp, bottom = 4.dp))
+            }
             Meta("Evolui", p.pokemon.evolucao ?: "Não evolui ou forma final")
             Meta("Total base", p.pokemon.totalBase?.toString() ?: "—")
             Button(
@@ -386,7 +402,7 @@ private fun Meta(rotulo: String, valor: String) {
     val c = LocalCores.current
     Row(Modifier.padding(vertical = 1.dp)) {
         Text(rotulo, color = c.mudo, fontSize = 14.sp, modifier = Modifier.width(84.dp))
-        Text(valor, color = c.tinta, fontSize = 14.sp)
+        Text(valor, color = c.tinta, fontSize = 14.sp, modifier = Modifier.weight(1f))
     }
 }
 
@@ -420,7 +436,7 @@ private fun Legenda() {
         horizontalArrangement = Arrangement.spacedBy(14.dp),
         modifier = Modifier.padding(top = 10.dp, start = 2.dp),
     ) {
-        listOf(c.batalha to "Evoluir pra batalha", c.exp to "Evoluir só pra exp", c.nenhum to "Sem marcação na planilha")
+        listOf(c.batalha to "Evoluir pra batalha", c.exp to "Evoluir só pra exp", c.nenhum to "Sem marcação")
             .forEach { (cor, txt) ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(10.dp).clip(CircleShape).background(cor))
@@ -570,10 +586,18 @@ private fun PainelCompacto(estado: PainelEstado, onExpandir: () -> Unit, onLerTe
                 ) {
                     Text(rotulo(p.status), color = frente, fontWeight = FontWeight.Bold, fontSize = 20.sp)
                     Spacer(Modifier.width(10.dp))
-                    Text(
-                        p.nome, color = frente, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
-                    )
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            p.nome, color = frente, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        )
+                        if (p.usos.isNotEmpty()) {
+                            Text(
+                                "útil em: " + Modos.nomes(p.usos, curto = true), color = frente.copy(alpha = 0.9f),
+                                fontSize = 11.sp, lineHeight = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
                 }
                 if (resultados.size > 1) {
                     Row(

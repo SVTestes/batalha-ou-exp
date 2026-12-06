@@ -28,11 +28,12 @@ class PokemonRepository(private val context: Context, scope: CoroutineScope) {
     private val mutex = Mutex()
 
     val edicoes = EdicoesStore(context)
+    val modos = ModosStore(context)
     private val _dados = MutableStateFlow<DadosPokemon?>(null)
     val dados: StateFlow<DadosPokemon?> = _dados
 
-    val lista: StateFlow<List<PokemonView>> = combine(_dados.filterNotNull(), edicoes.edicoes) { d, e ->
-        Mesclar.aplicar(d.lista, e)
+    val lista: StateFlow<List<PokemonView>> = combine(_dados.filterNotNull(), edicoes.edicoes, modos.modos) { d, e, m ->
+        Mesclar.aplicar(d.lista, e, m)
     }.stateIn(scope, SharingStarted.Eagerly, emptyList())
 
     init {

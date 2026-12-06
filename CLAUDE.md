@@ -10,12 +10,11 @@ A referência visual e de comportamento é `referencia/prototipo-web.html` (abre
 
 ## Dados
 
-- Fonte: `data/pokemon.json` (1214 entradas, gerado da planilha "Pokédex Completa" do Samuel).
-- Campos: `dex`, `nome`, `status` (`Batalha` | `Exp` | null), `familia_de` (de quem o status foi herdado), `tipo1`, `tipo2`, `total_base`, `evolucao` (método de evolução para a próxima forma).
-- A planilha só marca a forma inicial de cada família. As evoluções herdam o status da família, já calculado no JSON. Regra usada (replicar no app para Pokémon adicionados ou editados):
-  1. Mega/Primal herdam da forma base com o mesmo nome (ex.: "Venusaur (Mega)" ← "Venusaur").
-  2. Sem marcação: herda da entrada anterior da mesma variante (mesmo texto entre parênteses, ex. "Alolan"; "Male"/"Female" contam como sem variante) se essa entrada anterior tiver `evolucao` preenchida (ou seja, evolui para esta).
-  3. Caso contrário, fica sem marcação.
+- Fonte: `data/pokemon.json` (1234 entradas; começou da planilha "Pokédex Completa" do Samuel, revisado em dez/2026 por modalidade).
+- Campos: `dex`, `nome`, `status` (`Batalha` | `Exp`), `usos` (modalidades em que é útil: `grande`, `ultra`, `mestra`, `reides`, `max`), `nota` (explicação curta: posição no ranking, para quem evoluir), `tipo1`, `tipo2`, `total_base`, `evolucao`. `familia_de` ficou sempre null (só existe para versões antigas do app).
+- **Uso por liga:** o usuário escolhe no app quais batalhas interessam (padrão: todas). Veredito = BATALHA se `usos` tiver pelo menos uma das escolhidas, senão EXP mostrando "útil em: …". `status` = Batalha se `usos` não for vazio (usado por apps antigos). Alteração local do usuário tem prioridade.
+- `usos` é gerado por `ferramentas/analise_usos.py`: Grande/Ultra/Mestra pelo ranking do PvPoke (top 100 / 100 / 50, normal ou Sombroso), Reides/Max pela lista revisada à mão no script. Pré-evoluções recebem os usos das evoluções. Nunca editar `usos` à mão no JSON: mudar o script e rodar `aplicar`.
+- Processo mensal de atualização e fontes: `docs/ATUALIZACAO.md`.
 - Nomes em inglês (como no Pokémon GO). Busca ignora acentos, maiúsculas, espaços e pontuação.
 
 ## Atualização automática dos DADOS (sem reinstalar)
