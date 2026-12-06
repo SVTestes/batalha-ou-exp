@@ -37,13 +37,18 @@ object LocalizadorDeNomes {
             }
         }
 
-        // 3. Erro pequeno de leitura (1 letra), só nas linhas de letra grande.
+        // 3. Erro pequeno de leitura (ex.: "rn" no lugar de "m"), só nas linhas de letra grande.
+        //    Até 1 letra em nomes curtos, até 2 em nomes de 8+ letras; fica com o mais parecido.
         val maior = ordenadas.firstOrNull()?.altura ?: return null
         for (l in ordenadas.filter { it.altura >= maior * 0.6 }) {
             val k = Busca.normalizar(l.texto)
             if (k.length < 5) continue
-            val chave = porBase.keys.firstOrNull { abs(it.length - k.length) <= 1 && Busca.levenshtein(k, it) <= 1 }
-            if (chave != null) return Achado(nomeBase(chave)!!, false)
+            val melhor = porBase.keys
+                .filter { abs(it.length - k.length) <= 2 }
+                .map { it to Busca.levenshtein(k, it) }
+                .filter { (chave, d) -> d <= (if (chave.length >= 8) 2 else 1) }
+                .minByOrNull { it.second }
+            if (melhor != null) return Achado(nomeBase(melhor.first)!!, false)
         }
         return null
     }
