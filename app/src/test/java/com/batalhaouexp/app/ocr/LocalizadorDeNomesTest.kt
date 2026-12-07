@@ -51,4 +51,16 @@ class LocalizadorDeNomesTest {
         assertEquals(listOf("Batalha", "Exp", "Batalha"), achados.map { it.pokemon.status })
         assertEquals(400, achados[1].linha.esq)
     }
+
+    @Test fun apelidoComIvEEquipe() {
+        val linhas = listOf(
+            LinhaLida("PC4062", 30), LinhaLida("1Kyogre84", 30), LinhaLida("₁Eternatus⁷³", 30),
+            LinhaLida("1Tyranita100", 30), LinhaLida("1Metagros100", 30), LinhaLida("Porygon2", 30),
+        )
+        assertEquals(
+            listOf("Kyogre", "Eternatus", "Tyranitar", "Metagross", "Porygon2"),
+            LocalizadorDeNomes.encontrarTodos(linhas, lista).map { it.pokemon.nome },
+        )
+        assertEquals("Gastly", achar("1Gastly98" to 80, "CP 512" to 40)!!.nome)
+    }
 }

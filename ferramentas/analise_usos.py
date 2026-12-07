@@ -185,6 +185,8 @@ RX = {
     "Blissey": "RX", "Zapdos": "R", "Moltres": "R", "Houndoom (Mega)": "R", "Abomasnow (Mega)": "R",
     "Darmanitan (Galarian)": "R", "Chandelure": "R", "Corviknight": "X", "Zamazenta (Hero)": "",
     "Zamazenta (Crowned)": "X", "Zacian (Crowned)": "RX",
+    # Revisão de 07/12/2026: atacantes de Batalhas Max que tinham ficado de fora
+    "Eternatus": "X", "Toxtricity (Amped)": "X", "Toxtricity (Low Key)": "X", "Gigalith": "X",
     # Megas novas (lançadas em 2026)
     "Raichu (Mega X)": "R", "Raichu (Mega Y)": "R", "Dragonite (Mega)": "R", "Starmie (Mega)": "R",
     "Skarmory (Mega)": "R", "Latios (Mega)": "R", "Rayquaza (Mega)": "R", "Delphox (Mega)": "R",
@@ -194,11 +196,16 @@ RX = {
 }
 # Formas que só servem para virar outra (pré-evolução fora do PvPoke).
 PRE_EXTRA = {"Zacian (Crowned)": ["Zacian (Hero)"], "Zamazenta (Crowned)": ["Zamazenta (Hero)"],
-             "Keldeo (Resolute)": ["Keldeo"]}
+             "Keldeo (Resolute)": ["Keldeo"],
+             # Fusões: a forma base é necessária para fundir
+             "Kyurem (Black)": ["Kyurem"], "Kyurem (White)": ["Kyurem"],
+             "Necrozma (Dusk Mane)": ["Necrozma"], "Necrozma (Dawn Wings)": ["Necrozma"]}
 # Notas escritas à mão (somadas às automáticas).
 NOTA_EXTRA = {
     "Zacian (Hero)": "Precisa dele para virar Zacian (Crowned)",
     "Zamazenta (Hero)": "Precisa dele para virar Zamazenta (Crowned)",
+    "Kyurem": "Precisa dele para fundir com Reshiram/Zekrom",
+    "Necrozma": "Precisa dele para fundir com Solgaleo/Lunala",
     "Clefable (Mega)": "Mega nova: ainda sem dados confiáveis de reide",
     "Victreebel (Mega)": "Mega nova: ainda sem dados confiáveis de reide",
     "Staraptor (Mega)": "Mega nova: ainda sem dados confiáveis de reide",
