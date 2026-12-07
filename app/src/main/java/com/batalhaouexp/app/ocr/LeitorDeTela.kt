@@ -25,6 +25,15 @@ object LocalizadorDeNomes {
     /** A partir de quantos nomes a tela é tratada como lista (bolsa) e não como um Pokémon só. */
     const val MINIMO_PARA_LISTA = 3
 
+    /**
+     * Chaves de busca de uma linha: como está e sem números. Muita gente põe no apelido o IV
+     * e a equipe ("1Kyogre84"); nenhum nome tem número, só o Porygon2 (tentado antes).
+     */
+    fun chaves(texto: String): List<String> {
+        val k = Busca.normalizar(texto)
+        return listOf(k, k.filter { !it.isDigit() }).distinct()
+    }
+
     private val palavrasDoDoce = setOf("candy", "xl", "doce", "doces", "de", "dulce", "caramelo", "caramelos")
 
     fun encontrar(linhas: List<LinhaLida>, lista: List<PokemonView>): Achado? {
@@ -37,8 +46,9 @@ object LocalizadorDeNomes {
 
         // 1. Uma linha que é exatamente um nome (ex.: "Gastly", "Mr. Mime", "Nidoran♀").
         for (l in ordenadas) {
-            val k = Busca.normalizar(l.texto)
-            if (k.length >= 3) nomeBase(k)?.let { return Achado(it, false) }
+            for (k in chaves(l.texto)) {
+                if (k.length >= 3) nomeBase(k)?.let { return Achado(it, false) }
+            }
         }
 
         // 2. Apelido: usar a linha do doce ("GASTLY CANDY", "Doce de Gastly").
@@ -54,7 +64,7 @@ object LocalizadorDeNomes {
         //    Até 1 letra em nomes curtos, até 2 em nomes de 8+ letras; fica com o mais parecido.
         val maior = ordenadas.firstOrNull()?.altura ?: return null
         for (l in ordenadas.filter { it.altura >= maior * 0.6 }) {
-            val k = Busca.normalizar(l.texto)
+            val k = chaves(l.texto).last()
             if (k.length < 5) continue
             val melhor = porBase.keys
                 .filter { abs(it.length - k.length) <= 2 }
@@ -76,10 +86,10 @@ object LocalizadorDeNomes {
         lista.forEach { porBase.putIfAbsent(it.chaveBase, it) }
         val porTamanho = porBase.keys.groupBy { it.length }
         return linhas.mapNotNull { l ->
-            if (l.texto.any { it.isDigit() }) return@mapNotNull null // "CP 1234", "HP 50/50"
-            val k = Busca.normalizar(l.texto)
+            val cs = chaves(l.texto)
+            val k = cs.last() // sem números; "CP 1234" vira "cp" e fica de fora pelo tamanho
             if (k.length < 3) return@mapNotNull null
-            porBase[k]?.let { return@mapNotNull Marcado(l, it) }
+            cs.firstNotNullOfOrNull { porBase[it] }?.let { return@mapNotNull Marcado(l, it) }
             if (k.length < 5) return@mapNotNull null
             val melhor = (k.length - 2..k.length + 2)
                 .flatMap { porTamanho[it] ?: emptyList() }
