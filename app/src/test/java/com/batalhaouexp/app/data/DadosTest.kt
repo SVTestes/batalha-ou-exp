@@ -56,6 +56,18 @@ class DadosTest {
         Mesclar.aplicar(dados.lista, Edicoes(), emptySet()).forEach { assertEquals(it.nome, "Exp", it.status) }
     }
 
+    @Test fun versaoSombrosa() {
+        val soMestra = Mesclar.aplicar(dados.lista, Edicoes(), setOf("mestra"))
+        val h = soMestra.first { it.nome == "Hydreigon" }
+        assertEquals("Exp", h.status)                       // normal: fora do top 50 da Mestra
+        assertEquals("Batalha", h.statusSombroso)           // Sombroso: dentro
+        assertEquals("Batalha", h.comoSombroso().status)
+        assertTrue("mestra" in h.comoSombroso().usos)
+        val soMax = Mesclar.aplicar(dados.lista, Edicoes(), setOf("max"))
+        assertEquals("Batalha", st("Gengar", soMax))
+        assertEquals("Exp", soMax.first { it.nome == "Gengar" }.statusSombroso) // Sombroso não faz Dinamax
+    }
+
     @Test fun jsonAntigoSemUsosUsaStatus() {
         val antigo = dados.lista.map { it.copy(usos = null, status = if (it.nome == "Slaking") "Batalha" else it.status) }
         assertEquals("Batalha", st("Slaking", Mesclar.aplicar(antigo, Edicoes(), emptySet())))
@@ -65,7 +77,8 @@ class DadosTest {
         dados.lista.forEach {
             assertTrue(it.nome, it.usos != null && it.nota != null)
             it.usos!!.forEach { u -> assertTrue("$u em ${it.nome}", u in Modos.TODOS) }
-            assertEquals(it.nome, if (it.usos!!.isNotEmpty()) "Batalha" else "Exp", it.status)
+            val algum = it.usos!!.isNotEmpty() || it.usosSombroso.orEmpty().isNotEmpty()
+            assertEquals(it.nome, if (algum) "Batalha" else "Exp", it.status)
         }
         assertEquals("nomes repetidos", dados.lista.size, dados.lista.map { it.nome }.toSet().size)
     }

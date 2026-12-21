@@ -42,6 +42,7 @@ import com.batalhaouexp.app.R
 import com.batalhaouexp.app.app
 import com.batalhaouexp.app.ocr.CapturaActivity
 import com.batalhaouexp.app.ocr.CapturaDeTela
+import com.batalhaouexp.app.ocr.DetectorSombroso
 import com.batalhaouexp.app.ocr.LocalizadorDeNomes
 import com.batalhaouexp.app.ocr.Ocr
 import com.batalhaouexp.app.ui.PainelEstado
@@ -149,21 +150,28 @@ class OverlayService : LifecycleService(), SavedStateRegistryOwner {
                 } else {
                     val linhas = Ocr.linhas(foto)
                     val escala = tamanhoTela().first.toFloat() / foto.width
-                    foto.recycle()
                     val lista = app.repo.lista.value
                     // Vários nomes na tela (ex.: a bolsa): etiqueta em cima de cada um.
                     val todos = LocalizadorDeNomes.encontrarTodos(linhas, lista)
                     if (todos.size >= LocalizadorDeNomes.MINIMO_PARA_LISTA) {
-                        mostrarMarcacoes(todos, escala)
+                        val sombrosos = todos.map { sombrosoNaBolsa(foto, it.linha) }
+                        foto.recycle()
+                        mostrarMarcacoes(todos, sombrosos, escala)
                         return@launch
                     }
+                    val telaSombrosa = sombrosoNaTela(foto)
+                    foto.recycle()
                     val achado = LocalizadorDeNomes.encontrar(linhas, lista)
                     if (achado == null) {
                         estado.abrirCom("")
                         estado.aviso = "Não achei o nome na tela. Digite para buscar."
                     } else {
                         estado.abrirCom(achado.nome)
-                        estado.aviso = if (achado.peloDoce) "Pelo doce: família de ${achado.nome} (o nome na tela parece apelido)." else null
+                        estado.sombroso = telaSombrosa
+                        estado.aviso = listOfNotNull(
+                            "Sombroso detectado (toque em 🔥 para trocar).".takeIf { telaSombrosa },
+                            "Pelo doce: família de ${achado.nome} (o nome na tela parece apelido).".takeIf { achado.peloDoce },
+                        ).joinToString(" ").ifEmpty { null }
                     }
                     // Achou: mostra o resultado sem abrir o teclado.
                     abrirPainel(focar = achado == null)
@@ -190,18 +198,37 @@ class OverlayService : LifecycleService(), SavedStateRegistryOwner {
     }
 
     /** Desenha BATALHA/EXP acima de cada nome lido. Some no próximo toque na tela. */
-    private fun mostrarMarcacoes(todos: List<com.batalhaouexp.app.ocr.Marcado>, escala: Float) {
+    /** Recorte da captura (esq, topo, dir, base) como pixels ARGB. */
+    private fun pixels(foto: android.graphics.Bitmap, a: IntArray): IntArray {
+        val w = a[2] - a[0]
+        val h = a[3] - a[1]
+        return IntArray(w * h).also { foto.getPixels(it, 0, w, a[0], a[1], w, h) }
+    }
+
+    private fun sombrosoNaBolsa(foto: android.graphics.Bitmap, nome: com.batalhaouexp.app.ocr.LinhaLida): Boolean = runCatching {
+        val area = DetectorSombroso.areaDoIcone(nome, foto.width, foto.height) ?: return@runCatching false
+        DetectorSombroso.fracao(pixels(foto, area), DetectorSombroso::eIconeDaBolsa) >= DetectorSombroso.MINIMO_BOLSA
+    }.getOrDefault(false)
+
+    private fun sombrosoNaTela(foto: android.graphics.Bitmap): Boolean = runCatching {
+        val area = DetectorSombroso.areaDaTela(foto.width, foto.height)
+        DetectorSombroso.fracao(pixels(foto, area), DetectorSombroso::eChamaDaTela) >= DetectorSombroso.MINIMO_TELA
+    }.getOrDefault(false)
+
+    private fun mostrarMarcacoes(todos: List<com.batalhaouexp.app.ocr.Marcado>, sombrosos: List<Boolean>, escala: Float) {
         limparMarcacoes()
-        val etiquetas = todos.map { m ->
-            val st = m.pokemon.status
-            val (txt, fundo, cor) = when (st) {
-                "Batalha" -> Triple("BATALHA", 0xFF18A058.toInt(), android.graphics.Color.WHITE)
-                "Exp" -> Triple("EXP", 0xFFE8A317.toInt(), 0xFF2A1D00.toInt())
+        val vistas = todos.mapIndexed { i, m -> if (sombrosos.getOrElse(i) { false }) m.pokemon.comoSombroso() else m.pokemon }
+        val etiquetas = todos.mapIndexed { i, m ->
+            val v = vistas[i]
+            val chama = if (v.sombroso) "🔥 " else ""
+            val (txt, fundo, cor) = when (v.status) {
+                "Batalha" -> Triple("${chama}BATALHA", 0xFF18A058.toInt(), android.graphics.Color.WHITE)
+                "Exp" -> Triple("${chama}EXP", 0xFFE8A317.toInt(), 0xFF2A1D00.toInt())
                 else -> Triple("—", 0xFF8A8580.toInt(), android.graphics.Color.WHITE)
             }
             Etiqueta(txt, fundo, cor, (m.linha.esq + m.linha.dir) / 2f * escala, m.linha.topo * escala)
         }
-        val nb = todos.count { it.pokemon.status == "Batalha" }
+        val nb = vistas.count { it.status == "Batalha" }
         val aviso = "$nb de ${todos.size} pra batalha · toque na tela para limpar"
         val p = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,

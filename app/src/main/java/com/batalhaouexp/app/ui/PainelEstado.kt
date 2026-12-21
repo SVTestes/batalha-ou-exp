@@ -19,6 +19,8 @@ class PainelEstado {
     var pedidoDeFoco by mutableIntStateOf(0)
     /** Modo compacto da janela flutuante (só a barra de busca). Lembrado entre aberturas. */
     var compacto by mutableStateOf(false)
+    /** Mostrar o veredito da versão Sombrosa (marcado à mão ou detectado na leitura da tela). */
+    var sombroso by mutableStateOf(false)
     /** Modo câmera: tocar na bolinha já lê a tela. Lembrado entre aberturas. */
     var escanearAuto by mutableStateOf(false)
     /** Mensagem curta mostrada no painel (ex.: resultado da leitura da tela). */
@@ -35,6 +37,7 @@ class PainelEstado {
     fun limpar() {
         abrirCom("")
         aviso = null
+        sombroso = false
     }
 
     /** Volta para a busca. Retorna false se já estava na busca. */

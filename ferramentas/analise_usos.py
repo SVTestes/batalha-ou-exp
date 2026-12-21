@@ -242,9 +242,9 @@ def gerar(caminho_json, pasta_pvpoke):
     proprio = {}
     for p in d:
         n = p["nome"]
-        pvp = pvpoke.uso_pvp(n, ranks)
         rx = rx_de(n)
-        proprio[n] = (pvp, rx.replace("?", ""), "?" in rx)
+        # (PvP normal, PvP Sombroso, reides/max, conferir)
+        proprio[n] = (pvpoke.uso_pvp(n, ranks), pvpoke.uso_pvp(n, ranks, True), rx.replace("?", ""), "?" in rx)
 
     # Evoluções: de quem cada um vem (lista do script + família do PvPoke)
     vem_de = {}
@@ -272,43 +272,57 @@ def gerar(caminho_json, pasta_pvpoke):
     vem_de.pop("Sinistcha", None)
     vem_de.setdefault("Poltchageist", set()).add("Sinistcha")
 
-    def letras(n):
-        pvp, rx, _ = proprio[n]
-        return set(pvp) | set(rx)
+    def letras(n, sombroso=False):
+        """Sombrosos não fazem Dinamax/Megaevolução: Max só conta para a versão normal."""
+        normal, somb, rx, _ = proprio[n]
+        if sombroso and ("Mega" in n or "Primal" in n):
+            return letras(n)
+        return set(somb if sombroso else normal) | (set(rx) - ({"X"} if sombroso else set()))
+
+    def lista(ls):
+        return ", ".join(ROTULO[c] for c in "GUMRX" if c in ls)
 
     def texto_proprio(n):
-        pvp, rx, _ = proprio[n]
-        partes = []
-        for c in "GUM":
-            if c in pvp:
-                pos, somb = pvp[c]
-                partes.append(f"{ROTULO[c]} #{pos}" + (" (Sombroso)" if somb else ""))
+        normal, somb, rx, _ = proprio[n]
+        partes = [f"{ROTULO[c]} #{normal[c]}" for c in "GUM" if c in normal]
         partes += [ROTULO[c] for c in "RX" if c in rx]
-        return ", ".join(partes)
+        t = ", ".join(partes)
+        extras = [f"{ROTULO[c]} #{somb[c]}" for c in "GUM" if c in somb and c not in normal]
+        if extras:
+            t = (t + " · " if t else "") + "Sombroso: " + ", ".join(extras)
+        return t
 
     saida = []
     for p in d:
         n = p["nome"]
-        usos, notas = set(letras(n)), []
-        conferir = proprio[n][2]
-        if usos:
+        usos, usos_s, notas = set(letras(n)), set(letras(n, True)), []
+        conferir = proprio[n][3]
+        if usos or usos_s:
             t = texto_proprio(n)
             evos = vem_de.get(n, set())
-            pvp_proprio = set(proprio[n][0])
-            if pvp_proprio and evos and all(not (pvp_proprio & letras(e)) for e in evos):
+            pvp_proprio = set(proprio[n][0]) | set(proprio[n][1])
+            if pvp_proprio and evos and all(not (pvp_proprio & (letras(e) | letras(e, True))) for e in evos):
                 t += " — use sem evoluir"
             notas.append(t)
         for evo in sorted(vem_de.get(n, set())):
-            l = letras(evo)
-            if l:
-                usos |= l
-                notas.append(f"Evoluir para {evo}: " + ", ".join(ROTULO[c] for c in "GUMRX" if c in l))
+            l, ls = letras(evo), letras(evo, True)
+            usos |= l
+            usos_s |= ls
+            if l or ls:
+                if l:
+                    t = f"Evoluir para {evo}: {lista(l)}"
+                    if ls - l:
+                        t += f" (Sombroso: {lista(ls - l)})"
+                else:
+                    t = f"Evoluir para {evo} (só Sombroso): {lista(ls)}"
+                notas.append(t)
         if n in NOTA_EXTRA:
             notas.append(NOTA_EXTRA[n])
-        novo = "Batalha" if usos else "Exp"
+        novo = "Batalha" if usos or usos_s else "Exp"
         saida.append({
             "dex": p["dex"], "nome": n, "antes": p["status"], "depois": novo,
             "usos": [CHAVE[c] for c in "GUMRX" if c in usos],
+            "usos_sombroso": [CHAVE[c] for c in "GUMRX" if c in usos_s],
             "nota": " · ".join(notas) if notas else "Sem uso relevante em batalha: só exp",
             "conferir": conferir, "novo": p.get("_novo", False),
         })
@@ -324,13 +338,14 @@ def aplicar(caminho_json, pasta_pvpoke):
     mudou = 0
     for p in dados["pokemon"]:
         x = por_nome[p["nome"]]
-        antes = (p.get("status"), p.get("usos"), p.get("nota"))
+        antes = (p.get("status"), p.get("usos"), p.get("usos_sombroso"), p.get("nota"))
         p["status"] = x["depois"]
         p["usos"] = x["usos"]
+        p["usos_sombroso"] = x["usos_sombroso"]
         p["nota"] = x["nota"]
         p["familia_de"] = None
         p.pop("_novo", None)
-        mudou += antes != (p["status"], p["usos"], p["nota"])
+        mudou += antes != (p["status"], p["usos"], p["usos_sombroso"], p["nota"])
     if mudou:
         dados["versao"] = int(dados.get("versao", 0)) + 1
         dados["atualizado_em"] = datetime.date.today().isoformat()
