@@ -17,7 +17,11 @@ object Ocr {
                 cont.resume(
                     texto.textBlocks.flatMap { it.lines }.map { l ->
                         val b = l.boundingBox
-                        LinhaLida(l.text, b?.height() ?: 0, b?.left ?: 0, b?.top ?: 0, b?.right ?: 0, b?.bottom ?: 0)
+                        val partes = l.elements.map { e ->
+                            val c = e.boundingBox
+                            LinhaLida(e.text, c?.height() ?: 0, c?.left ?: 0, c?.top ?: 0, c?.right ?: 0, c?.bottom ?: 0)
+                        }
+                        LinhaLida(l.text, b?.height() ?: 0, b?.left ?: 0, b?.top ?: 0, b?.right ?: 0, b?.bottom ?: 0, partes)
                     }
                 )
             }

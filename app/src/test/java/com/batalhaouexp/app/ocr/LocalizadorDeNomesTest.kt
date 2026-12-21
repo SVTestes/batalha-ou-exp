@@ -63,4 +63,14 @@ class LocalizadorDeNomesTest {
         )
         assertEquals("Gastly", achar("1Gastly98" to 80, "CP 512" to 40)!!.nome)
     }
+
+    @Test fun doisNomesNaMesmaLinha() {
+        val g = LinhaLida("1Groudon100", 30, 40, 900, 250, 940)
+        val m = LinhaLida("1Mewtwo84", 30, 330, 900, 510, 940)
+        val junta = LinhaLida("1Groudon100 1Mewtwo84", 30, 40, 900, 510, 940, listOf(g, m))
+        val mrMime = LinhaLida("Mr. Mime", 30, 0, 0, 100, 30, listOf(LinhaLida("Mr.", 30), LinhaLida("Mime", 30)))
+        val achados = LocalizadorDeNomes.encontrarTodos(listOf(junta, mrMime), lista)
+        assertEquals(listOf("Groudon", "Mewtwo", "Mr. Mime"), achados.map { it.pokemon.nome })
+        assertEquals(330, achados[1].linha.esq)
+    }
 }
