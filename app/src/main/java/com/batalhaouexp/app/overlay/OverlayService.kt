@@ -162,12 +162,14 @@ class OverlayService : LifecycleService(), SavedStateRegistryOwner {
                     val telaSombrosa = sombrosoNaTela(foto)
                     foto.recycle()
                     val achado = LocalizadorDeNomes.encontrar(linhas, lista)
+                    // Vale para esta leitura, achando o nome ou não (busca manual de um Sombroso).
+                    estado.sombroso = telaSombrosa
                     if (achado == null) {
                         estado.abrirCom("")
-                        estado.aviso = "Não achei o nome na tela. Digite para buscar."
+                        estado.aviso = if (telaSombrosa) "Sombroso detectado, mas não achei o nome. Digite para buscar."
+                        else "Não achei o nome na tela. Digite para buscar."
                     } else {
                         estado.abrirCom(achado.nome)
-                        estado.sombroso = telaSombrosa
                         estado.aviso = listOfNotNull(
                             "Sombroso detectado (toque em 🔥 para trocar).".takeIf { telaSombrosa },
                             "Pelo doce: família de ${achado.nome} (o nome na tela parece apelido).".takeIf { achado.peloDoce },
