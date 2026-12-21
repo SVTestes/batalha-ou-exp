@@ -75,17 +75,14 @@ def carregar(pasta):
     return por_id, por_nome, ranks, gm.get("timestamp")
 
 
-def uso_pvp(nome, ranks):
-    """Ligas em que o Pokémon (normal ou Sombroso) fica dentro do LIMITE. -> {liga: (pos, sombroso)}"""
-    n = nome_pvpoke(nome)
+def uso_pvp(nome, ranks, sombroso=False):
+    """Ligas em que o Pokémon (versão normal ou Sombrosa) fica dentro do LIMITE. -> {liga: posição}"""
+    n = nome_pvpoke(nome) + (" (Shadow)" if sombroso else "")
     out = {}
     for liga, lim in LIMITE.items():
-        normal = ranks.get(n, {}).get(liga)
-        somb = ranks.get(n + " (Shadow)", {}).get(liga)
-        if normal and normal <= lim:
-            out[liga] = (normal, False)
-        elif somb and somb <= lim:
-            out[liga] = (somb, True)
+        pos = ranks.get(n, {}).get(liga)
+        if pos and pos <= lim:
+            out[liga] = pos
     return out
 
 

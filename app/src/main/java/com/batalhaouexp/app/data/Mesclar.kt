@@ -43,13 +43,14 @@ object Mesclar {
             return familia(origem, prof + 1) ?: origem.nome
         }
 
-        fun status(p: Pokemon, prof: Int = 0): String? {
+        fun status(p: Pokemon, sombroso: Boolean = false, prof: Int = 0): String? {
             ed.status[p.nome]?.let { return if (it == SEM_MARCACAO) null else it }
             val fam = familia(p)
             if (fam != null && fam != p.nome && prof < PROFUNDIDADE_MAX) {
-                porNome[fam]?.let { return status(it, prof + 1) }
+                porNome[fam]?.let { return status(it, sombroso, prof + 1) }
             }
-            p.usos?.let { u -> return if (u.any { it in modos }) "Batalha" else "Exp" }
+            val usos = if (sombroso) p.usosSombroso ?: p.usos else p.usos
+            usos?.let { u -> return if (u.any { it in modos }) "Batalha" else "Exp" }
             return p.status
         }
 
@@ -64,6 +65,7 @@ object Mesclar {
                 alterado = alterado,
                 novo = p.nome in novosPorNome,
                 porModos = !alterado && fam == null && p.usos != null,
+                statusSombroso = status(p, sombroso = true),
             )
         }.sortedBy { it.pokemon.dex }
     }

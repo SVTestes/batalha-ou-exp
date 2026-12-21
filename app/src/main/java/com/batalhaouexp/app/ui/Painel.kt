@@ -169,7 +169,7 @@ private fun TelaBusca(
     val dados by app.repo.dados.collectAsState()
     val atualizacao by app.atualizador.estado.collectAsState()
     val texto = estado.consulta.text
-    val resultados = remember(texto, lista) { Busca.buscar(texto, lista) }
+    val resultados = remember(texto, lista, estado.sombroso) { comSombroso(Busca.buscar(texto, lista), estado.sombroso) }
     val sel = estado.selecionado.coerceIn(0, (resultados.size - 1).coerceAtLeast(0))
 
     Cabecalho("Batalha ou Exp", if (onFechar == null) "${lista.size} Pokémon" else null, onFechar, onCompactar, onLerTela, estado.escanearAuto) {
@@ -191,6 +191,7 @@ private fun TelaBusca(
                 item {
                     CartaoResultado(
                         resultados[sel],
+                        onSombroso = { estado.sombroso = !estado.sombroso },
                         onEditar = { estado.editando = resultados[sel].nome; estado.tela = Tela.EDITAR },
                         onDesfazer = {
                             val p = resultados[sel]
@@ -319,7 +320,7 @@ private fun porque(p: PokemonView): String = when {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun CartaoResultado(p: PokemonView, onEditar: () -> Unit, onDesfazer: () -> Unit) {
+private fun CartaoResultado(p: PokemonView, onSombroso: () -> Unit, onEditar: () -> Unit, onDesfazer: () -> Unit) {
     val c = LocalCores.current
     val forma = RoundedCornerShape(16.dp)
     val frente = if (p.status == "Exp") c.expTexto else Color.White
@@ -360,6 +361,7 @@ private fun CartaoResultado(p: PokemonView, onEditar: () -> Unit, onDesfazer: ()
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(vertical = 8.dp)) {
                 listOfNotNull(p.pokemon.tipo1, p.pokemon.tipo2).forEach { SeloTipo(it) }
+                BotaoSombroso(p.sombroso, onSombroso)
             }
             if (p.usos.isNotEmpty()) Meta("Útil em", Modos.nomes(p.usos))
             p.pokemon.nota?.let {
@@ -528,7 +530,7 @@ private fun PainelCompacto(estado: PainelEstado, onExpandir: () -> Unit, onLerTe
     val c = LocalCores.current
     val lista by app.repo.lista.collectAsState()
     val texto = estado.consulta.text
-    val resultados = remember(texto, lista) { Busca.buscar(texto, lista, 6) }
+    val resultados = remember(texto, lista, estado.sombroso) { comSombroso(Busca.buscar(texto, lista, 6), estado.sombroso) }
     val sel = estado.selecionado.coerceIn(0, (resultados.size - 1).coerceAtLeast(0))
     Column(
         Modifier
@@ -574,8 +576,8 @@ private fun PainelCompacto(estado: PainelEstado, onExpandir: () -> Unit, onLerTe
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
                         Text(
-                            p.nome, color = frente, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            p.nome + if (p.sombroso) " (Sombroso)" else "", color = frente, fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         )
                         if (p.usos.isNotEmpty()) {
                             Text(
@@ -584,6 +586,7 @@ private fun PainelCompacto(estado: PainelEstado, onExpandir: () -> Unit, onLerTe
                             )
                         }
                     }
+                    BotaoSombroso(p.sombroso, { estado.sombroso = !estado.sombroso }, compacto = true)
                 }
                 if (resultados.size > 1) {
                     Row(
@@ -630,4 +633,26 @@ private fun BotaoCamera(ativa: Boolean, tamanho: Dp, fonte: Int, onClick: () -> 
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { Text("📷", fontSize = fonte.sp) }
+}
+
+/** Troca para a versão Sombrosa da busca (ou volta para a normal). */
+private fun comSombroso(lista: List<PokemonView>, sombroso: Boolean) =
+    if (sombroso) lista.map { it.comoSombroso() } else lista
+
+/** Chip "Sombroso": liga/desliga o veredito da versão Sombrosa. */
+@Composable
+private fun BotaoSombroso(ativo: Boolean, onClick: () -> Unit, compacto: Boolean = false) {
+    val roxo = Color(0xFF7B3FD0)
+    val forma = RoundedCornerShape(999.dp)
+    Text(
+        if (compacto) "🔥" else "🔥 Sombroso",
+        fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+        color = if (ativo) Color.White else if (compacto) Color(0xFF141414) else LocalCores.current.tinta,
+        modifier = Modifier
+            .clip(forma)
+            .background(if (ativo) roxo else Color.White.copy(alpha = if (compacto) 0.85f else 0f))
+            .border(1.dp, roxo, forma)
+            .clickable(onClick = onClick)
+            .padding(horizontal = if (compacto) 8.dp else 10.dp, vertical = 3.dp),
+    )
 }

@@ -17,6 +17,8 @@ data class Pokemon(
     val usos: List<String>? = null,
     /** Explicação curta (posição no ranking, para quem evoluir etc.). */
     val nota: String? = null,
+    /** Modalidades em que a versão Sombrosa é útil. null = JSON sem o campo (usa usos). */
+    val usosSombroso: List<String>? = null,
 )
 
 /** Pokémon já com o status efetivo (depois de aplicar as alterações locais). */
@@ -32,8 +34,20 @@ data class PokemonView(
     val novo: Boolean,
     /** O status saiu das batalhas escolhidas pelo usuário (campo usos). */
     val porModos: Boolean = false,
+    /** Status da versão Sombrosa (mesmas regras, com usos_sombroso). */
+    val statusSombroso: String? = status,
+    /** Esta vista é a da versão Sombrosa. */
+    val sombroso: Boolean = false,
 ) {
     val usos: List<String> get() = pokemon.usos ?: emptyList()
+
+    /** A mesma entrada vista como Sombrosa: status e usos da versão Sombrosa. */
+    fun comoSombroso(): PokemonView = if (sombroso) this else copy(
+        pokemon = pokemon.copy(usos = pokemon.usosSombroso ?: pokemon.usos),
+        status = statusSombroso,
+        sombroso = true,
+    )
+
     val nome: String get() = pokemon.nome
     val chave: String = Busca.normalizar(pokemon.nome)
     val chaveBase: String = Busca.normalizar(pokemon.nome.substringBefore(" ("))
@@ -61,6 +75,7 @@ object PokemonJson {
         evolucao = j.texto("evolucao"),
         usos = j.optJSONArray("usos")?.let { a -> (0 until a.length()).map { a.getString(it) } },
         nota = j.texto("nota"),
+        usosSombroso = j.optJSONArray("usos_sombroso")?.let { a -> (0 until a.length()).map { a.getString(it) } },
     )
 }
 
