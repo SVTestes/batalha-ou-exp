@@ -18,9 +18,17 @@ class DadosTest {
         assertEquals(1234, semEdicoes.size)
     }
 
-    @Test fun semEdicoesMantemStatusDoJson() {
+    @Test fun semEdicoesSegueOsUsos() {
+        // Com todas as batalhas marcadas: normal segue usos, Sombroso segue usos_sombroso,
+        // e o status do JSON (para apps antigos) é Batalha se qualquer um dos dois servir.
         val porNome = dados.lista.associateBy { it.nome }
-        semEdicoes.forEach { assertEquals(it.nome, porNome[it.nome]!!.status, it.status) }
+        semEdicoes.forEach {
+            val p = porNome.getValue(it.nome)
+            assertEquals(it.nome, if (p.usos!!.isNotEmpty()) "Batalha" else "Exp", it.status)
+            assertEquals(it.nome, if (p.usosSombroso!!.isNotEmpty()) "Batalha" else "Exp", it.statusSombroso)
+            val algum = it.status == "Batalha" || it.statusSombroso == "Batalha"
+            assertEquals(it.nome, p.status, if (algum) "Batalha" else "Exp")
+        }
     }
 
     @Test fun buscaIgualAoPrototipo() {
