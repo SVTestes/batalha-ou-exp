@@ -12,6 +12,8 @@ data class LinhaLida(
     val topo: Int = 0,
     val dir: Int = 0,
     val base: Int = 0,
+    /** Palavras da linha com a posição de cada uma (o OCR às vezes junta dois nomes vizinhos numa linha). */
+    val partes: List<LinhaLida> = emptyList(),
 )
 
 /** Nome a buscar. peloDoce = o nome na tela era um apelido e achamos pela linha do doce. */
@@ -85,18 +87,23 @@ object LocalizadorDeNomes {
         val porBase = HashMap<String, PokemonView>()
         lista.forEach { porBase.putIfAbsent(it.chaveBase, it) }
         val porTamanho = porBase.keys.groupBy { it.length }
-        return linhas.mapNotNull { l ->
+        fun achar(l: LinhaLida): Marcado? {
             val cs = chaves(l.texto)
             val k = cs.last() // sem números; "CP 1234" vira "cp" e fica de fora pelo tamanho
-            if (k.length < 3) return@mapNotNull null
-            cs.firstNotNullOfOrNull { porBase[it] }?.let { return@mapNotNull Marcado(l, it) }
-            if (k.length < 5) return@mapNotNull null
+            if (k.length < 3) return null
+            cs.firstNotNullOfOrNull { porBase[it] }?.let { return Marcado(l, it) }
+            if (k.length < 5) return null
             val melhor = (k.length - 2..k.length + 2)
                 .flatMap { porTamanho[it] ?: emptyList() }
                 .map { it to Busca.levenshtein(k, it) }
                 .filter { (chave, d) -> d <= (if (chave.length >= 8) 2 else 1) }
                 .minByOrNull { it.second }
-            melhor?.let { Marcado(l, porBase.getValue(it.first)) }
+            return melhor?.let { Marcado(l, porBase.getValue(it.first)) }
+        }
+        // Linha inteira primeiro; se não for um nome, tenta palavra por palavra
+        // ("1Groudon100 1Mewtwo84" lido como uma linha só).
+        return linhas.flatMap { l ->
+            achar(l)?.let { listOf(it) } ?: l.partes.takeIf { it.size > 1 }.orEmpty().mapNotNull(::achar)
         }
     }
 }
